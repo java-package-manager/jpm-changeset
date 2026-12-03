@@ -53,7 +53,7 @@ from it (changeset-action does). Push the tags with `git push --follow-tags`.
 
 A project whose release is its Git tag, such as a jpm extension (`jpm add` installs those from their Git
 source), needs no jpm publish: `jpm changeset publish --tag-only` only tags. To make that the project's
-default, so `jpm changeset publish` and changeset-action's `publish: true` tag only, set it in
+default, so `jpm changeset publish` and changeset-action tag only, set it in
 `jpm-changeset.jsonc` next to the root `project.jsonc`:
 
 ```jsonc
@@ -62,15 +62,14 @@ default, so `jpm changeset publish` and changeset-action's `publish: true` tag o
 
 ### In GitHub Actions
 
-[changeset-action](https://github.com/java-package-manager/changeset-action) keeps a "Version packages"
-pull request with what `jpm changeset version` changes, and publishes when it is merged:
+[changeset-action](https://github.com/java-package-manager/changeset-action) keeps a `Version <version>`
+pull request with what `jpm changeset version` changes, and releases when it is merged. It installs jpm when
+the workflow has not, and publishes with jpm-publish when that is installed (`publish: false` only tags):
 
 ```yaml
 - uses: actions/checkout@v7
   with: { fetch-depth: 0 }
-- uses: java-package-manager/setup-jpm@v1
 - uses: java-package-manager/changeset-action@v1
-  with: { publish: true }
 ```
 
 ## Prereleases
