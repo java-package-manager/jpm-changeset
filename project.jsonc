@@ -1,62 +1,51 @@
-// jpm-changeset: the `jpm changeset` extension, like changesets for npm.
-// Use it with `jpm add github:java-package-manager/jpm-changeset`.
+// maven-publish: the `jpm maven-publish` extension, also on the `publish` alias. Install with `jpm add -g maven-publish`.
 {
-  "name": "jpm-changeset",
+  "name": "maven-publish",
   "group": "dev.jpm",
-  "version": "0.5.0",
-  "description": "Versions and changelogs for jpm projects from changeset files, like changesets for npm",
+  "version": "0.6.0",
   "license": "MIT",
-  "url": "https://github.com/java-package-manager/jpm-changeset",
+  "description": "Publish jpm projects to Maven repositories and Maven Central",
+  "url": "https://github.com/java-package-manager/maven-publish",
   "java": "21",
-  "main": "dev.jpm.changeset.Main",
-  "defineClass": "dev.jpm.changeset.BuildConfig",
-  // what IDEs show for `jpm changeset` (jpm's extensions/list), and the check `jpm check` runs
+  "main": "dev.jpm.mavenpublish.Main",
+  "defineClass": "dev.jpm.mavenpublish.BuildConfig",
+  // what jpm runs and checks calls against, and what IDEs show (jpm's ADR 0023); MavenPublishTest checks it lists every
+  // option of the help
   "extension": {
-    "description": "Record changes as changeset files, then bump versions, write changelogs and publish",
+    "id": "java-package-manager/maven-publish",
+    "description": "Publish jpm modules to Maven repositories and Maven Central",
     "commands": {
-      "changeset": { "description": "Add a changeset (the same as `jpm changeset add`)" },
-      "changeset add": {
-        "description": "Add a changeset: which modules changed, how much, and a summary",
+      "maven-publish": {
+        "description": "Publish every module with a \"group\" to a repository from \"repositories\" in maven-publish.jsonc, or a URL",
+        "run": ["java:dev.jpm.mavenpublish.Main"],
+        "requires": ["build"],
+        "aliases": ["publish"],
+        "arguments": [
+          {
+            "name": "repository",
+            "description": "A name from \"repositories\" in maven-publish.jsonc, or a URL (default: the only one configured)",
+            "repeatable": false,
+            "required": false
+          }
+        ],
         "options": {
-          "--module": {
-            "argument": "name",
-            "description": "A module that changed (repeatable); asked for when left out"
-          },
-          "--major": { "description": "A breaking change" },
-          "--minor": { "description": "A new feature" },
-          "--patch": { "description": "A fix" },
-          "--message": { "argument": "summary", "description": "The summary for the changelog (-m)" },
-          "--empty": { "description": "A changeset that releases nothing, for changes that need none" }
+          "--repository": { "argument": "repository", "repeatable": false, "description": "A name from \"repositories\" in maven-publish.jsonc, or a URL" },
+          "--local": { "repeatable": false, "description": "Publish to the local Maven repository (~/.m2/repository)" },
+          "--module": { "argument": "module", "repeatable": true, "description": "Publish only this module; modules without a \"group\", or with \"skip\": true, are passed over" },
+          "--dry-run": { "repeatable": false, "description": "Build everything into .cache/maven-publish/ and show what would be uploaded" },
+          "--no-sources": { "repeatable": false, "description": "Leave out the sources jar" },
+          "--javadoc": { "repeatable": false, "description": "Add the javadoc jar (default: for Maven Central only)" },
+          "--no-javadoc": { "repeatable": false, "description": "Leave out the javadoc jar" },
+          "--sign": { "repeatable": false, "description": "Sign with gpg (default: on for Maven Central, off elsewhere)" },
+          "--no-sign": { "repeatable": false, "description": "Do not sign" },
+          "--no-wait": { "repeatable": false, "description": "Maven Central: do not wait for validation" }
         }
-      },
-      "changeset status": {
-        "description": "List the pending changesets and the versions they give",
-        "options": {
-          "--since": {
-            "argument": "ref",
-            "description": "The branch changes are compared with (default: origin/main, else main)"
-          },
-          "--check": { "description": "Fail when a changed module has no changeset" }
-        }
-      },
-      "changeset version": { "description": "Apply the changesets: bump versions, write CHANGELOG.md, delete them" },
-      "changeset publish": {
-        "description": "Publish every module whose version has no tag yet with jpm publish, and tag it",
-        "options": {
-          "--tag-only": { "description": "Only tag, without jpm publish (for projects released as Git tags)" }
-        }
-      },
-      "changeset pre enter": {
-        "description": "Prerelease mode: version releases versions like 1.3.0-beta.0 and keeps the changesets"
-      },
-      "changeset pre exit": { "description": "The next version releases the stable versions and ends prerelease mode" }
-    },
-    "checks": {
-      "status": { "description": "every changed module has a changeset", "run": ["status", "--check"] }
+      }
     }
   },
   "repositories": ["https://repo.thenextlvl.net/releases"],
   "runtime": {
+    // jpm's client: the jpm protocol, which jpm 0.12.0 serves
     "dev.jpm:jpm-api": "^0.12.0"
   },
   "test": {
