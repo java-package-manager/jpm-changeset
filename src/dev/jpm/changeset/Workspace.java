@@ -31,10 +31,8 @@ public record Workspace(Path root, List<Module> modules, java.util.Map<String, O
      * @param version     its current version
      * @param versionFile the project.jsonc whose {@code "version"} it has
      * @param dependsOn   the workspace modules it depends on, by name
-     * @param published   whether it is published (has a {@code "group"}), so {@code publish} releases it
      */
-    public record Module(String name, Path dir, String version, Path versionFile, List<String> dependsOn,
-                         boolean published) {
+    public record Module(String name, Path dir, String version, Path versionFile, List<String> dependsOn) {
     }
 
     /**
@@ -51,7 +49,7 @@ public record Workspace(Path root, List<Module> modules, java.util.Map<String, O
                 if ("workspace".equals(d.kind()) && d.module() != null && !deps.contains(d.module()))
                     deps.add(d.module());
             }
-            out.add(new Module(m.name(), m.dir(), m.version(), versionFile, List.copyOf(deps), m.group() != null));
+            out.add(new Module(m.name(), m.dir(), m.version(), versionFile, List.copyOf(deps)));
         }
         return new Workspace(p.dir(), List.copyOf(out), settings(p.dir().resolve(FILE)));
     }

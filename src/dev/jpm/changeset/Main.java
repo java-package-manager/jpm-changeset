@@ -17,8 +17,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * {@code jpm changeset}: jpm runs this as {@code jpm-changeset} with {@code JPM_EXE} and {@code JPM_PROJECT_DIR} set, and
- * it reads the project from that jpm over its protocol.
+ * {@code jpm changeset}: jpm runs this class with the subcommand first (the {@code "run"} of each command in
+ * project.jsonc) and {@code JPM_EXE} and {@code JPM_PROJECT_DIR} set, and it reads the project from that jpm over its
+ * protocol.
  */
 public final class Main {
     /**
@@ -33,15 +34,18 @@ public final class Main {
               jpm changeset [add]     Add a changeset: the modules that changed, how much, and a summary
                 --module <name>       A module that changed (repeatable); asked for when left out
                 --major | --minor | --patch
-                --message, -m <text>  The summary for the changelog
+                --message <text>      The summary for the changelog
                 --empty               A changeset that releases nothing
               jpm changeset status    List the pending changesets and the versions they give
                 --since <ref>         The branch to compare with (default: origin/main, else main)
                 --check               Fail when a module changed since then has no changeset
               jpm changeset version   Apply the changesets: bump versions, write CHANGELOG.md, delete them
-              jpm changeset publish [jpm publish options]
-                                      Publish every module whose version has no tag yet, and tag it
+              jpm changeset publish   Release every module whose version has no tag yet: jpm publish --module <name>
+                                      (maven-publish, mc-publish, ...), then a tag; only tags when nothing provides
+                                      jpm publish
                 --tag-only            Only tag, without jpm publish (for projects released as Git tags)
+                --repository <name>, --no-wait
+                                      Passed on to jpm publish
               jpm changeset pre enter <tag>
                                       Prerelease mode: version releases 1.3.0-<tag>.0, .1, ... and keeps the changesets
               jpm changeset pre exit  The next version releases the stable versions and ends prerelease mode
@@ -347,45 +351,88 @@ public final class Main {
         tagOnly |= Boolean.TRUE.equals(setting);
         if (tagOnly && !rest.isEmpty())
             throw new ChangesetException("--tag-only runs no jpm publish, so it takes no jpm publish options (" + String.join(" ", rest) + ")");
+        if (!rest.isEmpty() && !rest.get(0).startsWith("-"))
+            throw new ChangesetException("jpm publish takes options only, such as --repository " + rest.get(0));
         return new PublishOptions(tagOnly, List.copyOf(rest));
     }
 
+    /**
+     * Runs jpm for {@code publish}: the exit code of {@code jpm <args>}.
+     */
+    interface Jpm {
+        /**
+         * Runs jpm with these arguments.
+         *
+         * @param quiet capture the output instead of showing it
+         */
+        int run(List<String> args, boolean quiet);
+    }
+
+    /**
+     * The exit code {@code jpm <command> --help} gives when nothing provides the command.
+     */
+    static final int NOT_PROVIDED = 127;
+
     static int publish(Path root, List<String> args) {
-        Workspace ws = load(root);
-        PublishOptions o = parsePublish(args, ws.settings());
-        Git git = new Git(root);
-        int published = 0;
-        for (Workspace.Module m : ws.modules()) {
-            if (!m.published()) continue;
-            String tag = ws.modules().size() == 1 ? m.version() : m.name() + "@" + m.version();
-            if (git.tagExists(tag)) continue;
-            String message = tagMessage(m);
-            if (o.tagOnly()) {
-                git.tag(tag, message);
-                step("Tagged", tag);
-                published++;
-                continue;
-            }
-            List<String> cmd = new ArrayList<>(List.of(env("JPM_EXE", "jpm"), "publish"));
-            cmd.addAll(o.publishArgs());
-            if (ws.modules().size() > 1) cmd.addAll(List.of("--module", m.name()));
-            step("Publishing", m.name() + " " + m.version());
-            int exit;
+        String exe = env("JPM_EXE", "jpm");
+        return publish(load(root), root, args, (jpmArgs, quiet) -> {
+            List<String> cmd = new ArrayList<>(List.of(exe));
+            cmd.addAll(jpmArgs);
+            ProcessBuilder pb = new ProcessBuilder(cmd).directory(root.toFile());
+            if (quiet) pb.redirectErrorStream(true);
+            else pb.inheritIO();
             try {
-                exit = new ProcessBuilder(cmd).directory(root.toFile()).inheritIO().start().waitFor();
+                Process p = pb.start();
+                if (quiet) {
+                    p.getOutputStream().close();
+                    p.getInputStream().readAllBytes();
+                }
+                return p.waitFor();
             } catch (IOException e) {
-                throw new ChangesetException("could not run " + cmd.get(0) + ": " + e.getMessage());
+                throw new ChangesetException("could not run " + exe + ": " + e.getMessage());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new ChangesetException("interrupted");
             }
-            if (exit != 0)
-                throw new ChangesetException("jpm publish failed for " + m.name() + " (exit " + exit + "); nothing was tagged for it");
+        });
+    }
+
+    /**
+     * Releases every module whose version has no tag yet: {@code jpm publish --module <name>} (the extensions on the
+     * {@code publish} alias decide what a module needs), then a tag. Only tags with {@code --tag-only}, or when
+     * nothing provides {@code jpm publish}.
+     */
+    static int publish(Workspace ws, Path root, List<String> args, Jpm jpm) {
+        PublishOptions o = parsePublish(args, ws.settings());
+        Git git = new Git(root);
+        boolean tagOnly = o.tagOnly();
+        boolean probed = false;
+        int published = 0;
+        for (Workspace.Module m : ws.modules()) {
+            String tag = ws.modules().size() == 1 ? m.version() : m.name() + "@" + m.version();
+            if (git.tagExists(tag)) continue;
+            String message = tagMessage(m);
+            if (!tagOnly && !probed) {
+                probed = true;
+                if (jpm.run(List.of("publish", "--help"), true) == NOT_PROVIDED) {
+                    info("nothing provides `jpm publish`; only tagging");
+                    tagOnly = true;
+                }
+            }
+            if (!tagOnly) {
+                List<String> cmd = new ArrayList<>(List.of("publish"));
+                cmd.addAll(o.publishArgs());
+                cmd.addAll(List.of("--module", m.name()));
+                step("Publishing", m.name() + " " + m.version());
+                int exit = jpm.run(cmd, false);
+                if (exit != 0)
+                    throw new ChangesetException("jpm publish failed for " + m.name() + " (exit " + exit + "); nothing was tagged for it");
+            }
             git.tag(tag, message);
             step("Tagged", tag);
             published++;
         }
-        if (published == 0) info("Every published module's version is tagged already; nothing to publish.");
+        if (published == 0) info("Every module's version is tagged already; nothing to publish.");
         else info("Push the tags with `git push --follow-tags`.");
         return 0;
     }

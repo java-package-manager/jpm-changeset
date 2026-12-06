@@ -122,11 +122,12 @@ class ChangesetTest {
 
     @Test
     void parsesPublishOptions() {
-        assertEquals(new Main.PublishOptions(false, List.of("central")), Main.parsePublish(List.of("central"), Map.of()));
+        assertEquals(new Main.PublishOptions(false, List.of("--repository", "central")), Main.parsePublish(List.of("--repository", "central"), Map.of()));
+        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("central"), Map.of()), "jpm publish takes options only");
         assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of("--tag-only"), Map.of()));
         assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of(), Map.of("tagOnly", true)));
         assertEquals(new Main.PublishOptions(false, List.of()), Main.parsePublish(List.of(), Map.of("tagOnly", false)));
-        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("--tag-only", "central"), Map.of()));
+        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("--tag-only", "--repository", "central"), Map.of()));
         assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of(), Map.of("tagOnly", "yes")));
     }
 
@@ -176,6 +177,103 @@ class ChangesetTest {
         assertNull(Pre.read(root.resolve("elsewhere")));
     }
 
+    private static Workspace releasable(Path root, Map<String, Object> settings) throws Exception {
+        Git git = new Git(root);
+        Path api = Files.createDirectories(root.resolve("api"));
+        Path lib = Files.createDirectories(root.resolve("lib"));
+        Path plugin = Files.createDirectories(root.resolve("plugin"));
+        Files.writeString(root.resolve("project.jsonc"), "{ \"name\": \"root\" }\n");
+        Files.writeString(plugin.resolve("CHANGELOG.md"), "# plugin\n\n## 1.1.0\n\n### Minor Changes\n\n- A command\n");
+        for (String[] a : List.of(new String[]{"init", "-q", "-b", "main"}, new String[]{"config", "user.name", "t"},
+                new String[]{"config", "user.email", "t@example.com"}, new String[]{"config", "commit.gpgsign", "false"},
+                new String[]{"config", "tag.gpgsign", "false"}, new String[]{"add", "-A"}, new String[]{"commit", "-qm", "init"},
+                new String[]{"tag", "-a", "api@1.0.0", "-m", "api 1.0.0"})) {
+            assertEquals(0, git.run(a).exit());
+        }
+        return new Workspace(root, List.of(
+                new Workspace.Module("api", api, "1.0.0", root.resolve("project.jsonc"), List.of()),
+                new Workspace.Module("lib", lib, "2.0.0", root.resolve("project.jsonc"), List.of()),
+                new Workspace.Module("plugin", plugin, "1.1.0", root.resolve("project.jsonc"), List.of("api"))), settings);
+    }
+
+    private record FakeJpm(List<List<String>> calls, int help, Map<String, Integer> exits) implements Main.Jpm {
+        FakeJpm(int help, Map<String, Integer> exits) {
+            this(new java.util.ArrayList<>(), help, exits);
+        }
+
+        @Override
+        public int run(List<String> args, boolean quiet) {
+            calls.add(args);
+            if (args.equals(List.of("publish", "--help"))) {
+                assertTrue(quiet, "the probe's output is captured");
+                return help;
+            }
+            assertFalse(quiet, "jpm publish shows its output");
+            return exits.getOrDefault(args.get(args.size() - 1), 0);
+        }
+    }
+
+    @Test
+    void publishRunsJpmPublishForEveryUntaggedModuleThenTagsIt(@TempDir Path root) throws Exception {
+        Workspace ws = releasable(root, Map.of());
+        Git git = new Git(root);
+        FakeJpm jpm = new FakeJpm(0, Map.of());
+        assertEquals(0, Main.publish(ws, root, List.of("--repository", "central"), jpm));
+        assertEquals(List.of(List.of("publish", "--help"),
+                        List.of("publish", "--repository", "central", "--module", "lib"),
+                        List.of("publish", "--repository", "central", "--module", "plugin")), jpm.calls(),
+                "every module without a tag, with or without a group; the alias decides what each needs");
+        assertTrue(git.tagExists("lib@2.0.0"));
+        assertTrue(git.tagExists("plugin@1.1.0"));
+        assertEquals("plugin 1.1.0", git.run("tag", "-l", "plugin@1.1.0", "--format=%(contents:subject)").out().strip());
+        assertTrue(git.run("tag", "-l", "plugin@1.1.0", "--format=%(contents:body)").out().contains("- A command"));
+        FakeJpm again = new FakeJpm(0, Map.of());
+        assertEquals(0, Main.publish(ws, root, List.of(), again));
+        assertEquals(List.of(), again.calls(), "tagged versions are left alone, and jpm is not asked");
+    }
+
+    @Test
+    void aFailingPublishStopsAndTagsNothingForIt(@TempDir Path root) throws Exception {
+        Workspace ws = releasable(root, Map.of());
+        Git git = new Git(root);
+        FakeJpm jpm = new FakeJpm(0, Map.of("lib", 1));
+        assertThrows(ChangesetException.class, () -> Main.publish(ws, root, List.of(), jpm));
+        assertEquals(List.of(List.of("publish", "--help"), List.of("publish", "--module", "lib")), jpm.calls());
+        assertFalse(git.tagExists("lib@2.0.0"));
+        assertFalse(git.tagExists("plugin@1.1.0"));
+    }
+
+    @Test
+    void publishOnlyTagsWhenAskedOrWhenNothingProvidesJpmPublish(@TempDir Path root) throws Exception {
+        Workspace ws = releasable(root.resolve("flag"), Map.of());
+        FakeJpm jpm = new FakeJpm(0, Map.of());
+        assertEquals(0, Main.publish(ws, root.resolve("flag"), List.of("--tag-only"), jpm));
+        assertEquals(List.of(), jpm.calls());
+        assertTrue(new Git(root.resolve("flag")).tagExists("lib@2.0.0"));
+
+        Workspace setting = releasable(root.resolve("setting"), Map.of("tagOnly", true));
+        assertEquals(0, Main.publish(setting, root.resolve("setting"), List.of(), jpm));
+        assertEquals(List.of(), jpm.calls());
+        assertTrue(new Git(root.resolve("setting")).tagExists("plugin@1.1.0"));
+
+        Workspace none = releasable(root.resolve("none"), Map.of());
+        FakeJpm missing = new FakeJpm(Main.NOT_PROVIDED, Map.of());
+        assertEquals(0, Main.publish(none, root.resolve("none"), List.of(), missing));
+        assertEquals(List.of(List.of("publish", "--help")), missing.calls(), "asked once, then only tagged");
+        assertTrue(new Git(root.resolve("none")).tagExists("lib@2.0.0"));
+        assertTrue(new Git(root.resolve("none")).tagExists("plugin@1.1.0"));
+    }
+
+    @Test
+    void publishNamesTheModuleInAProjectWithOne(@TempDir Path root) throws Exception {
+        Workspace ws = releasable(root, Map.of());
+        Workspace one = new Workspace(root, List.of(ws.module("lib")), Map.of());
+        FakeJpm jpm = new FakeJpm(0, Map.of());
+        assertEquals(0, Main.publish(one, root, List.of(), jpm));
+        assertEquals(List.of("publish", "--module", "lib"), jpm.calls().get(1));
+        assertTrue(new Git(root).tagExists("2.0.0"), "a project with one module tags the bare version");
+    }
+
     @Test
     void aVersionBumpSinceTheBaseIsARelease(@TempDir Path root) throws Exception {
         Git git = new Git(root);
@@ -187,8 +285,8 @@ class ChangesetTest {
             assertEquals(0, git.run(a).exit());
         }
         Files.writeString(manifest, "{ \"name\": \"core\", \"version\": \"1.0.1\" }\n");
-        assertTrue(Main.released(git, "main", new Workspace.Module("core", root, "1.0.1", manifest, List.of(), false)));
-        assertFalse(Main.released(git, "main", new Workspace.Module("core", root, "1.0.0", manifest, List.of(), false)));
+        assertTrue(Main.released(git, "main", new Workspace.Module("core", root, "1.0.1", manifest, List.of())));
+        assertFalse(Main.released(git, "main", new Workspace.Module("core", root, "1.0.0", manifest, List.of())));
         assertEquals("1.0.1", Manifests.version(Files.readString(manifest)));
         assertNull(Manifests.version("{ \"name\": \"core\" }"));
     }

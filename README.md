@@ -6,16 +6,16 @@ comes with a small file that says which modules it touches, how much (major, min
 in the changelog. Releasing applies them all at once.
 
 ```sh
-jpm add github:java-package-manager/jpm-changeset   # declare it in the project (needs jpm 0.12.0 or newer)
+jpm add github:java-package-manager/jpm-changeset   # declare it in the project (needs jpm 0.23.0 or newer)
 ```
 
 ## Use
 
 ```sh
-jpm changeset add --module core --minor -m "Add a cache for parsed manifests."
+jpm changeset add --module core --minor --message "Add a cache for parsed manifests."
 jpm changeset status        # the pending changesets and the versions they give
 jpm changeset version       # bump the versions, write CHANGELOG.md, delete the changesets
-jpm changeset publish       # publish what has no tag yet with jpm publish, and tag it
+jpm changeset publish       # release what has no tag yet with jpm publish, and tag it
 ```
 
 `jpm changeset` alone is `jpm changeset add`. In a terminal it asks for the modules, the bump and the
@@ -45,11 +45,18 @@ Add a cache for parsed manifests.
   changes;
 - the applied changesets are deleted.
 
-Review and commit that, then `jpm changeset publish [jpm publish options]` runs
-[jpm-publish](https://github.com/java-package-manager/jpm-publish) for every module with a `"group"` whose
-version has no tag yet, and tags it: `1.3.0` in a project with one module, `core@1.3.0` in a workspace. The
-tag's message is the module's name and version, then its `CHANGELOG.md` entry, so release notes can be made
-from it (changeset-action does). Push the tags with `git push --follow-tags`.
+Review and commit that, then `jpm changeset publish` runs `jpm publish --module <name>` for every module whose
+version has no tag yet, and tags it when that succeeds: `1.3.0` in a project with one module, `core@1.3.0` in a
+workspace. When `jpm publish` fails, it stops, and that module gets no tag. The tag's message is the module's name
+and version, then its `CHANGELOG.md` entry, so release notes can be made from it (changeset-action does). Push
+the tags with `git push --follow-tags`.
+
+`jpm publish` is an alias that several extensions take, and each one decides what a module needs:
+[maven-publish](https://github.com/java-package-manager/maven-publish) publishes modules with a `"group"` to
+Maven repositories, [mc-publish](https://github.com/java-package-manager/mc-publish) publishes Minecraft plugins,
+and a module that neither has anything for is only tagged. `--repository <name>` and `--no-wait`
+are passed on to `jpm publish`. When nothing provides `jpm publish`, `jpm changeset publish` says so and only
+tags.
 
 A project whose release is its Git tag, such as a jpm extension (`jpm add` installs those from their Git
 source), needs no jpm publish: `jpm changeset publish --tag-only` only tags. To make that the project's
@@ -63,8 +70,11 @@ default, so `jpm changeset publish` and changeset-action tag only, set it in
 ### In GitHub Actions
 
 [changeset-action](https://github.com/java-package-manager/changeset-action) keeps a `Version <version>`
-pull request with what `jpm changeset version` changes, and releases when it is merged. It installs jpm when
-the workflow has not, and publishes with jpm-publish when that is installed (`publish: false` only tags):
+pull request with what `jpm changeset version` changes, and releases when it is merged with
+`jpm changeset publish`, which runs `jpm publish --module <name>` for every released module: maven-publish
+publishes the ones with a `"group"` to Maven, mc-publish publishes Minecraft plugins, both on the `publish`
+alias of the extensions the project declares. No other workflow step is needed. It installs jpm when the
+workflow has not (`publish: false` only tags):
 
 ```yaml
 - uses: actions/checkout@v7

@@ -3,34 +3,53 @@
 {
   "name": "jpm-changeset",
   "group": "dev.jpm",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Versions and changelogs for jpm projects from changeset files, like changesets for npm",
   "license": "MIT",
   "url": "https://github.com/java-package-manager/jpm-changeset",
   "java": "21",
   "main": "dev.jpm.changeset.Main",
   "defineClass": "dev.jpm.changeset.BuildConfig",
-  // what IDEs show for `jpm changeset` (jpm's extensions/list), and the check `jpm check` runs
+  // the commands jpm runs (ADR 0023 of jpm): each one runs Main with its subcommand first; the check `jpm check` runs
   "extension": {
+    "id": "java-package-manager/jpm-changeset",
     "description": "Record changes as changeset files, then bump versions, write changelogs and publish",
     "commands": {
-      "changeset": { "description": "Add a changeset (the same as `jpm changeset add`)" },
-      "changeset add": {
-        "description": "Add a changeset: which modules changed, how much, and a summary",
+      "changeset": {
+        "description": "Add a changeset (the same as `jpm changeset add`)",
+        "run": ["java:dev.jpm.changeset.Main", "add"],
         "options": {
           "--module": {
-            "argument": "name",
-            "description": "A module that changed (repeatable); asked for when left out"
+            "argument": "module",
+            "repeatable": true,
+            "description": "A module that changed; asked for when left out"
           },
           "--major": { "description": "A breaking change" },
           "--minor": { "description": "A new feature" },
           "--patch": { "description": "A fix" },
-          "--message": { "argument": "summary", "description": "The summary for the changelog (-m)" },
+          "--message": { "argument": "summary", "description": "The summary for the changelog" },
+          "--empty": { "description": "A changeset that releases nothing, for changes that need none" }
+        }
+      },
+      "changeset add": {
+        "description": "Add a changeset: which modules changed, how much, and a summary",
+        "run": ["java:dev.jpm.changeset.Main", "add"],
+        "options": {
+          "--module": {
+            "argument": "module",
+            "repeatable": true,
+            "description": "A module that changed; asked for when left out"
+          },
+          "--major": { "description": "A breaking change" },
+          "--minor": { "description": "A new feature" },
+          "--patch": { "description": "A fix" },
+          "--message": { "argument": "summary", "description": "The summary for the changelog" },
           "--empty": { "description": "A changeset that releases nothing, for changes that need none" }
         }
       },
       "changeset status": {
         "description": "List the pending changesets and the versions they give",
+        "run": ["java:dev.jpm.changeset.Main", "status"],
         "options": {
           "--since": {
             "argument": "ref",
@@ -39,20 +58,36 @@
           "--check": { "description": "Fail when a changed module has no changeset" }
         }
       },
-      "changeset version": { "description": "Apply the changesets: bump versions, write CHANGELOG.md, delete them" },
+      "changeset version": {
+        "description": "Apply the changesets: bump versions, write CHANGELOG.md, delete them",
+        "run": ["java:dev.jpm.changeset.Main", "version"]
+      },
       "changeset publish": {
-        "description": "Publish every module whose version has no tag yet with jpm publish, and tag it",
+        "description": "Release every module whose version has no tag yet with jpm publish --module <name> (maven-publish, mc-publish), then tag it",
+        "run": ["java:dev.jpm.changeset.Main", "publish"],
         "options": {
-          "--tag-only": { "description": "Only tag, without jpm publish (for projects released as Git tags)" }
+          "--tag-only": { "description": "Only tag, without jpm publish (for projects released as Git tags)" },
+          "--repository": { "argument": "repository", "description": "Passed on to jpm publish" },
+          "--no-wait": { "description": "Passed on to jpm publish" }
         }
       },
       "changeset pre enter": {
-        "description": "Prerelease mode: version releases versions like 1.3.0-beta.0 and keeps the changesets"
+        "description": "Prerelease mode: version releases versions like 1.3.0-beta.0 and keeps the changesets",
+        "run": ["java:dev.jpm.changeset.Main", "pre", "enter"],
+        "arguments": [
+          { "name": "tag", "description": "The prerelease tag, such as beta", "required": true }
+        ]
       },
-      "changeset pre exit": { "description": "The next version releases the stable versions and ends prerelease mode" }
+      "changeset pre exit": {
+        "description": "The next version releases the stable versions and ends prerelease mode",
+        "run": ["java:dev.jpm.changeset.Main", "pre", "exit"]
+      }
     },
     "checks": {
-      "status": { "description": "every changed module has a changeset", "run": ["status", "--check"] }
+      "status": {
+        "description": "every changed module has a changeset",
+        "run": ["java:dev.jpm.changeset.Main", "status", "--check"]
+      }
     }
   },
   "repositories": ["https://repo.thenextlvl.net/releases"],
@@ -63,6 +98,6 @@
     "org.junit.jupiter:junit-jupiter": "5.11.4"
   },
   "extensions": {
-    "github:java-package-manager/jpm-format": "^0.8.1"
+    "github:java-package-manager/jpm-format": "#extension-manifest"
   }
 }
