@@ -38,7 +38,8 @@ public final class Main {
                 --empty               A changeset that releases nothing
               jpm changeset status    List the pending changesets and the versions they give
                 --since <ref>         The branch to compare with (default: origin/main, else main)
-                --check               Fail when a module changed since then has no changeset
+                --check               Fail when a module changed since then has no changeset, or when
+                                      jpm-changeset.jsonc is not valid
               jpm changeset version   Apply the changesets: bump versions, write CHANGELOG.md, delete them
               jpm changeset publish   Release every module whose version has no tag yet: jpm publish --module <name>
                                       (maven-publish, mc-publish, ...), then a tag; only tags when nothing provides
@@ -50,7 +51,7 @@ public final class Main {
                                       Prerelease mode: version releases 1.3.0-<tag>.0, .1, ... and keeps the changesets
               jpm changeset pre exit  The next version releases the stable versions and ends prerelease mode
 
-            Settings, in jpm-changeset.jsonc next to the root project.jsonc: {
+            Settings, in jpm-changeset.jsonc next to the root project.jsonc (schema: jpm-changeset.schema.json): {
               "fixed": [["core", "api"]],    always released together, at one version
               "linked": [["web", "admin"]],  those that are released share the highest new version
               "tagOnly": true                publish only tags, as --tag-only does }
@@ -95,7 +96,19 @@ public final class Main {
         }
     }
 
+    /**
+     * The project's workspace; an error when its {@value Settings#FILE} is not valid.
+     */
     static Workspace load(Path root) {
+        Workspace ws = loadUnchecked(root);
+        ws.settings().valid();
+        return ws;
+    }
+
+    /**
+     * The project's workspace, with the problems of its {@value Settings#FILE} for the check to report.
+     */
+    static Workspace loadUnchecked(Path root) {
         try (JpmClient jpm = JpmClient.start(List.of(env("JPM_EXE", "jpm"), "api"), root, Map.of(), "jpm-changeset", VERSION)) {
             return Workspace.of(jpm.load(root, LoadOptions.defaults()));
         } catch (JpmError e) {
@@ -179,7 +192,7 @@ public final class Main {
     }
 
     static Plan.Options options(Workspace ws, Pre pre) {
-        return new Plan.Options(ws.groups("fixed"), ws.groups("linked"), pre);
+        return new Plan.Options(ws.settings().fixed(), ws.settings().linked(), pre);
     }
 
     static int pre(Path root, List<String> args) {
@@ -219,10 +232,11 @@ public final class Main {
                 default -> throw new ChangesetException("unknown option " + args.get(i) + "; see jpm changeset --help");
             }
         }
-        Workspace ws = load(root);
+        Workspace ws = check ? loadUnchecked(root) : load(root);
         List<Changeset> changesets = Changeset.readAll(root);
         Pre pre = Pre.read(root);
-        Plan plan = Plan.of(ws, changesets, options(ws, pre));
+        boolean valid = ws.settings().problems().isEmpty();
+        Plan plan = valid ? Plan.of(ws, changesets, options(ws, pre)) : null;
         if (pre != null)
             info(pre.exiting() ? "Leaving prerelease mode (" + pre.tag() + "): the next version is stable." : "Prerelease mode: " + pre.tag());
         if (changesets.isEmpty()) info("No changesets.");
@@ -230,7 +244,7 @@ public final class Main {
             info(Changeset.DIR + "/" + c.id() + ".md  " + (c.releases().isEmpty() ? "(empty)"
                     : String.join(", ", c.releases().entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList())));
         }
-        for (Plan.Release r : plan.releases().values()) {
+        for (Plan.Release r : valid ? plan.releases().values() : List.<Plan.Release>of()) {
             step("Releases", r.module().name() + " " + r.module().version() + " -> " + r.newVersion() + " (" + r.bump() + ")");
         }
         if (!check) return 0;
@@ -253,6 +267,16 @@ public final class Main {
         String report = System.getenv("JPM_CHECK_PROBLEMS");
         boolean forJpm = report != null && !report.isBlank();
         List<Map<String, Object>> problems = new ArrayList<>();
+        for (Settings.Problem s : ws.settings().problems()) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("severity", "error");
+            p.put("message", s.message());
+            p.put("file", Settings.FILE);
+            if (s.line() != null) p.put("line", s.line());
+            if (s.hint() != null) p.put("hint", s.hint());
+            problems.add(p);
+            if (!forJpm) System.err.println("error: " + s);
+        }
         if (!anyEmpty) {
             for (String m : changed) {
                 if (covered.contains(m)) continue;
@@ -269,7 +293,8 @@ public final class Main {
         }
         if (forJpm) write(Path.of(report), Jsonc.write(problems) + "\n");
         if (problems.isEmpty())
-            step("Checked", changed.isEmpty() ? "nothing changed since " + base : "every changed module has a changeset");
+            step("Checked", (changed.isEmpty() ? "nothing changed since " + base : "every changed module has a changeset")
+                    + "; " + Settings.FILE + " is valid");
         return problems.isEmpty() ? 0 : 1;
     }
 
@@ -342,13 +367,9 @@ public final class Main {
     record PublishOptions(boolean tagOnly, List<String> publishArgs) {
     }
 
-    static PublishOptions parsePublish(List<String> args, Map<String, Object> settings) {
+    static PublishOptions parsePublish(List<String> args, Settings settings) {
         List<String> rest = new ArrayList<>(args);
-        boolean tagOnly = rest.remove("--tag-only");
-        Object setting = settings.get("tagOnly");
-        if (setting != null && !(setting instanceof Boolean))
-            throw new ChangesetException(Workspace.FILE + ": \"tagOnly\" must be true or false");
-        tagOnly |= Boolean.TRUE.equals(setting);
+        boolean tagOnly = rest.remove("--tag-only") | settings.valid().tagOnly();
         if (tagOnly && !rest.isEmpty())
             throw new ChangesetException("--tag-only runs no jpm publish, so it takes no jpm publish options (" + String.join(" ", rest) + ")");
         if (!rest.isEmpty() && !rest.get(0).startsWith("-"))

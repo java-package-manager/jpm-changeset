@@ -3,17 +3,19 @@
 {
   "name": "jpm-changeset",
   "group": "dev.jpm",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Versions and changelogs for jpm projects from changeset files, like changesets for npm",
   "license": "MIT",
   "url": "https://github.com/java-package-manager/jpm-changeset",
   "java": "21",
   "main": "dev.jpm.changeset.Main",
   "defineClass": "dev.jpm.changeset.BuildConfig",
-  // the commands jpm runs (ADR 0023 of jpm): each one runs Main with its subcommand first; the check `jpm check` runs
+  // the commands jpm runs (ADR 0023 of jpm): each one runs Main with its subcommand first; the check `jpm check` runs;
+  // the settings file and its schema, for editors (ADR 0026 of jpm, jpm 0.26.0 or newer)
   "extension": {
     "id": "java-package-manager/jpm-changeset",
     "description": "Record changes as changeset files, then bump versions, write changelogs and publish",
+    "settings": { "file": "jpm-changeset.jsonc", "schema": "jpm-changeset.schema.json" },
     "commands": {
       "changeset": {
         "description": "Add a changeset (the same as `jpm changeset add`)",
@@ -55,7 +57,9 @@
             "argument": "ref",
             "description": "The branch changes are compared with (default: origin/main, else main)"
           },
-          "--check": { "description": "Fail when a changed module has no changeset" }
+          "--check": {
+            "description": "Fail when a changed module has no changeset or jpm-changeset.jsonc is not valid"
+          }
         }
       },
       "changeset version": {
@@ -85,7 +89,7 @@
     },
     "checks": {
       "status": {
-        "description": "every changed module has a changeset",
+        "description": "every changed module has a changeset, and jpm-changeset.jsonc is valid",
         "run": ["java:dev.jpm.changeset.Main", "status", "--check"]
       }
     }

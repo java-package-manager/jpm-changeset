@@ -6,7 +6,7 @@ comes with a small file that says which modules it touches, how much (major, min
 in the changelog. Releasing applies them all at once.
 
 ```sh
-jpm add github:java-package-manager/jpm-changeset   # declare it in the project (needs jpm 0.23.0 or newer)
+jpm add github:java-package-manager/jpm-changeset   # declare it in the project (needs jpm 0.26.0 or newer)
 ```
 
 ## Use
@@ -102,13 +102,34 @@ In `jpm-changeset.jsonc`, next to the root `project.jsonc`:
 ```
 
 A *fixed* group releases all its modules whenever one of them changes, at the highest version among them.
-A *linked* group releases only the modules that changed, but gives them the same version.
+A *linked* group releases only the modules that changed, but gives them the same version. A module can be in
+one group only, fixed or linked.
+
+## Settings
+
+`jpm-changeset.jsonc`, next to the root `project.jsonc`, takes `"fixed"`, `"linked"` (see [Groups](#groups)),
+`"tagOnly"` (see [Releasing](#releasing)) and `"$schema"`, nothing else. Every command checks it in full before
+it does anything, and so does `jpm check`: an unknown key, a value of the wrong type, a group naming something
+that is not a module of the workspace, or a module in two groups is an error with its line.
+
+`jpm-changeset.schema.json` describes the file. jpm-changeset declares it (`"settings"` in its manifest, which
+needs jpm 0.26.0; jpm 0.25.0 and older reject the manifest), so editors that ask jpm, such as
+[jpm-intellij](https://github.com/java-package-manager/jpm-intellij), apply it to `jpm-changeset.jsonc` by
+themselves. For other editors, add it to the file:
+
+```jsonc
+{
+  "$schema": "https://github.com/java-package-manager/jpm-changeset/releases/latest/download/jpm-changeset.schema.json",
+  "tagOnly": true
+}
+```
 
 ## Checking
 
 `jpm changeset status --check` fails when a module changed since the base branch (`--since <ref>`, by
-default `origin/main`, else `main`) and no changeset releases it. It is also the `changeset:status` check of
-`jpm check`, so CI catches a pull request that forgot its changeset:
+default `origin/main`, else `main`) and no changeset releases it, or when `jpm-changeset.jsonc` is not valid
+(see [Settings](#settings)). It is also the `changeset:status` check of `jpm check`, so CI catches a pull
+request that forgot its changeset or broke the settings, each problem with its file and line:
 
 ```yaml
 - run: jpm check --frozen
@@ -122,3 +143,7 @@ jpm format    # format the sources with jpm-format
 jpm build
 JPM_EXE=jpm JPM_PROJECT_DIR=/path/to/a/project jpm start -- status
 ```
+
+`jpm-changeset.schema.json` must list exactly the keys `Settings.KEYS` has, and the README's examples of
+`jpm-changeset.jsonc` must be valid; a test checks both. A release is a version change in `project.jsonc` on
+main: CI tags it and creates a GitHub release with `jpm-changeset.schema.json`, for its stable URL.
