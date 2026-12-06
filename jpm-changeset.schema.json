@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/java-package-manager/jpm-changeset/releases/latest/download/jpm-changeset.schema.json",
+  "title": "jpm-changeset.jsonc",
+  "description": "The settings of jpm changeset, next to the root project.jsonc. A module can be in one group only, fixed or linked",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "fixed": {
+      "description": "Groups of modules that are always released together, at one version: the highest among them, bumped",
+      "$ref": "#/definitions/groups"
+    },
+    "linked": {
+      "description": "Groups of modules whose released members share the highest new version among them; members without changes are not released",
+      "$ref": "#/definitions/groups"
+    },
+    "tagOnly": {
+      "description": "jpm changeset publish only tags, without jpm publish, as --tag-only does (for projects released as Git tags, such as jpm extensions)",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "definitions": {
+    "groups": {
+      "type": "array",
+      "items": {
+        "description": "A group: the names of modules of the workspace",
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "type": "string"
+        }
+      },
+      "default": []
+    }
+  }
+}

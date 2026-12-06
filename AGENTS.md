@@ -16,4 +16,6 @@ Facts for AI agents working on jpm-changeset. jpm's own rules are in
 - No dependencies besides jpm's client (`dev.jpm:jpm-api`); no `//` or `/* */` comments in sources and tests (jpm-format's `NonJavadocComment`, part of `jpm check`).
 - It never reads what a manifest means: modules, versions and dependencies come from jpm. It only finds and
   replaces the `"version"` value it bumps.
+- `Settings`: `jpm-changeset.jsonc`, checked in full in one place. A new key goes into `Settings.KEYS`,
+  `jpm-changeset.schema.json` and the README; a test checks all three.
 - Do not push, tag, or file issues without being asked.

@@ -65,8 +65,62 @@ class ChangesetTest {
                 { "fixed": [["core", "api"]], "tagOnly": true }
                 """);
         Workspace ws = workspace(root);
-        assertEquals(List.of(List.of("core", "api")), ws.groups("fixed"));
+        assertEquals(List.of(List.of("core", "api")), ws.settings().fixed());
         assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of(), ws.settings()));
+    }
+
+    @Test
+    void checksEverySetting() {
+        List<String> modules = List.of("core", "api", "web", "admin");
+        Settings ok = Settings.parse("""
+                {
+                  "$schema": "https://example.com/jpm-changeset.schema.json",
+                  "fixed": [["core", "api"]],
+                  "linked": [["web", "admin"]],
+                  "tagOnly": true
+                }
+                """, modules);
+        assertEquals(List.of(), ok.problems());
+        assertEquals(new Settings(List.of(List.of("core", "api")), List.of(List.of("web", "admin")), true, List.of()), ok);
+        Settings bad = Settings.parse("""
+                {
+                  "fixd": [],
+                  "fixed": [["core", "api"], ["api", "web"], "admin"],
+                  "linked": [["core", "cli", 3]],
+                  "tagOnly": "yes",
+                  "$schema": 1
+                }
+                """, modules);
+        assertEquals(List.of(
+                new Settings.Problem("\"fixd\" is not a setting", 2, "the settings are \"$schema\", \"fixed\", \"linked\", \"tagOnly\""),
+                new Settings.Problem("\"api\" is in \"fixed\"[0] and in \"fixed\"[1]", 3, "a module can be in one group only, fixed or linked"),
+                new Settings.Problem("\"fixed\" must be a list of groups, each a list of module names, such as [[\"core\", \"api\"]]", 3, null),
+                new Settings.Problem("\"core\" is in \"fixed\"[0] and in \"linked\"[0]", 4, "a module can be in one group only, fixed or linked"),
+                new Settings.Problem("\"cli\" in \"linked\"[0] is not a module of this project", 4, "the modules are core, api, web, admin"),
+                new Settings.Problem("\"linked\" must be a list of groups, each a list of module names, such as [[\"core\", \"api\"]]", 4, null),
+                new Settings.Problem("\"tagOnly\" must be true or false", 5, null),
+                new Settings.Problem("\"$schema\" must be a string", 6, "the URL or path of jpm-changeset.schema.json")), bad.problems());
+        assertEquals(List.of(List.of("core", "api"), List.of("web")), bad.fixed(), "what is valid is kept");
+        assertThrows(ChangesetException.class, bad::valid);
+        assertEquals(3, Settings.parse("{\n\n  \"tagOnly\": tru\n}", modules).problems().get(0).line(), "a parse error has its line");
+        assertEquals(1, Settings.parse("[]", modules).problems().size());
+        assertEquals(Settings.none(), Settings.read(Path.of("no-such-folder"), modules));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theSchemaHasTheKeysOfTheCodeAndTheReadmesExamplesAreValid() throws Exception {
+        Map<String, Object> schema = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("jpm-changeset.schema.json")));
+        assertEquals(new java.util.TreeSet<>(Settings.KEYS), new java.util.TreeSet<>(((Map<String, Object>) schema.get("properties")).keySet()));
+        assertFalse((Boolean) schema.get("additionalProperties"));
+        String readme = Files.readString(Path.of("README.md"));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("```jsonc\n(.*?)```", java.util.regex.Pattern.DOTALL).matcher(readme);
+        int examples = 0;
+        while (m.find()) {
+            assertEquals(List.of(), Settings.parse(m.group(1), List.of("core", "api", "web", "admin")).problems(), m.group(1));
+            examples++;
+        }
+        assertTrue(examples >= 3, "the README shows tagOnly, the groups and $schema");
     }
 
     @Test
@@ -122,13 +176,14 @@ class ChangesetTest {
 
     @Test
     void parsesPublishOptions() {
-        assertEquals(new Main.PublishOptions(false, List.of("--repository", "central")), Main.parsePublish(List.of("--repository", "central"), Map.of()));
-        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("central"), Map.of()), "jpm publish takes options only");
-        assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of("--tag-only"), Map.of()));
-        assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of(), Map.of("tagOnly", true)));
-        assertEquals(new Main.PublishOptions(false, List.of()), Main.parsePublish(List.of(), Map.of("tagOnly", false)));
-        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("--tag-only", "--repository", "central"), Map.of()));
-        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of(), Map.of("tagOnly", "yes")));
+        Settings none = Settings.none();
+        assertEquals(new Main.PublishOptions(false, List.of("--repository", "central")), Main.parsePublish(List.of("--repository", "central"), none));
+        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("central"), none), "jpm publish takes options only");
+        assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of("--tag-only"), none));
+        assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": true }", List.of())));
+        assertEquals(new Main.PublishOptions(false, List.of()), Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": false }", List.of())));
+        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of("--tag-only", "--repository", "central"), none));
+        assertThrows(ChangesetException.class, () -> Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": \"yes\" }", List.of())));
     }
 
     @Test
@@ -177,7 +232,7 @@ class ChangesetTest {
         assertNull(Pre.read(root.resolve("elsewhere")));
     }
 
-    private static Workspace releasable(Path root, Map<String, Object> settings) throws Exception {
+    private static Workspace releasable(Path root, Settings settings) throws Exception {
         Git git = new Git(root);
         Path api = Files.createDirectories(root.resolve("api"));
         Path lib = Files.createDirectories(root.resolve("lib"));
@@ -215,7 +270,7 @@ class ChangesetTest {
 
     @Test
     void publishRunsJpmPublishForEveryUntaggedModuleThenTagsIt(@TempDir Path root) throws Exception {
-        Workspace ws = releasable(root, Map.of());
+        Workspace ws = releasable(root, Settings.none());
         Git git = new Git(root);
         FakeJpm jpm = new FakeJpm(0, Map.of());
         assertEquals(0, Main.publish(ws, root, List.of("--repository", "central"), jpm));
@@ -234,7 +289,7 @@ class ChangesetTest {
 
     @Test
     void aFailingPublishStopsAndTagsNothingForIt(@TempDir Path root) throws Exception {
-        Workspace ws = releasable(root, Map.of());
+        Workspace ws = releasable(root, Settings.none());
         Git git = new Git(root);
         FakeJpm jpm = new FakeJpm(0, Map.of("lib", 1));
         assertThrows(ChangesetException.class, () -> Main.publish(ws, root, List.of(), jpm));
@@ -245,18 +300,18 @@ class ChangesetTest {
 
     @Test
     void publishOnlyTagsWhenAskedOrWhenNothingProvidesJpmPublish(@TempDir Path root) throws Exception {
-        Workspace ws = releasable(root.resolve("flag"), Map.of());
+        Workspace ws = releasable(root.resolve("flag"), Settings.none());
         FakeJpm jpm = new FakeJpm(0, Map.of());
         assertEquals(0, Main.publish(ws, root.resolve("flag"), List.of("--tag-only"), jpm));
         assertEquals(List.of(), jpm.calls());
         assertTrue(new Git(root.resolve("flag")).tagExists("lib@2.0.0"));
 
-        Workspace setting = releasable(root.resolve("setting"), Map.of("tagOnly", true));
+        Workspace setting = releasable(root.resolve("setting"), Settings.parse("{ \"tagOnly\": true }", List.of()));
         assertEquals(0, Main.publish(setting, root.resolve("setting"), List.of(), jpm));
         assertEquals(List.of(), jpm.calls());
         assertTrue(new Git(root.resolve("setting")).tagExists("plugin@1.1.0"));
 
-        Workspace none = releasable(root.resolve("none"), Map.of());
+        Workspace none = releasable(root.resolve("none"), Settings.none());
         FakeJpm missing = new FakeJpm(Main.NOT_PROVIDED, Map.of());
         assertEquals(0, Main.publish(none, root.resolve("none"), List.of(), missing));
         assertEquals(List.of(List.of("publish", "--help")), missing.calls(), "asked once, then only tagged");
@@ -266,8 +321,8 @@ class ChangesetTest {
 
     @Test
     void publishNamesTheModuleInAProjectWithOne(@TempDir Path root) throws Exception {
-        Workspace ws = releasable(root, Map.of());
-        Workspace one = new Workspace(root, List.of(ws.module("lib")), Map.of());
+        Workspace ws = releasable(root, Settings.none());
+        Workspace one = new Workspace(root, List.of(ws.module("lib")), Settings.none());
         FakeJpm jpm = new FakeJpm(0, Map.of());
         assertEquals(0, Main.publish(one, root, List.of(), jpm));
         assertEquals(List.of("publish", "--module", "lib"), jpm.calls().get(1));

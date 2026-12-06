@@ -15,13 +15,9 @@ import java.util.List;
  *
  * @param root     the project's folder
  * @param modules  its modules, in jpm's build order
- * @param settings the settings in the root's {@value #FILE}
+ * @param settings the settings in the root's {@value Settings#FILE}, with their problems
  */
-public record Workspace(Path root, List<Module> modules, java.util.Map<String, Object> settings) {
-    /**
-     * The settings file, in the project's root folder.
-     */
-    public static final String FILE = "jpm-changeset.jsonc";
+public record Workspace(Path root, List<Module> modules, Settings settings) {
 
     /**
      * A module.
@@ -51,40 +47,7 @@ public record Workspace(Path root, List<Module> modules, java.util.Map<String, O
             }
             out.add(new Module(m.name(), m.dir(), m.version(), versionFile, List.copyOf(deps)));
         }
-        return new Workspace(p.dir(), List.copyOf(out), settings(p.dir().resolve(FILE)));
-    }
-
-    private static java.util.Map<String, Object> settings(Path file) {
-        java.util.Map<String, Object> settings = new java.util.LinkedHashMap<>();
-        if (!Files.isRegularFile(file)) return settings;
-        Object value;
-        try {
-            value = Jsonc.parse(Files.readString(file));
-        } catch (IOException e) {
-            throw new ChangesetException("Cannot read " + file + ": " + e.getMessage());
-        } catch (Jsonc.ParseException e) {
-            throw new ChangesetException(file + ": " + e.getMessage());
-        }
-        if (!(value instanceof java.util.Map<?, ?> s)) throw new ChangesetException(file + ": must be an object");
-        s.forEach((k, v) -> settings.put(String.valueOf(k), v));
-        return settings;
-    }
-
-    /**
-     * The groups of a setting ({@code "fixed"} or {@code "linked"}): lists of module names.
-     */
-    public List<List<String>> groups(String key) {
-        List<List<String>> out = new ArrayList<>();
-        Object v = settings.get(key);
-        if (v == null) return out;
-        if (!(v instanceof List<?> groups))
-            throw new ChangesetException(FILE + ": \"" + key + "\" must be a list of lists of module names");
-        for (Object g : groups) {
-            if (!(g instanceof List<?> names))
-                throw new ChangesetException(FILE + ": \"" + key + "\" must be a list of lists of module names");
-            out.add(names.stream().map(String::valueOf).toList());
-        }
-        return out;
+        return new Workspace(p.dir(), List.copyOf(out), Settings.read(p.dir(), out.stream().map(Module::name).toList()));
     }
 
     /**
