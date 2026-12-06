@@ -44,7 +44,7 @@ public final class Main {
                                       (maven-publish, mc-publish, ...), then a tag; only tags when nothing provides
                                       jpm publish
                 --tag-only            Only tag, without jpm publish (for projects released as Git tags)
-                --repository <name>, --no-build, --no-wait
+                --repository <name>, --no-wait
                                       Passed on to jpm publish
               jpm changeset pre enter <tag>
                                       Prerelease mode: version releases 1.3.0-<tag>.0, .1, ... and keeps the changesets

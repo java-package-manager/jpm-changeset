@@ -54,7 +54,7 @@ the tags with `git push --follow-tags`.
 `jpm publish` is an alias that several extensions take, and each one decides what a module needs:
 [maven-publish](https://github.com/java-package-manager/maven-publish) publishes modules with a `"group"` to
 Maven repositories, [mc-publish](https://github.com/java-package-manager/mc-publish) publishes Minecraft plugins,
-and a module that neither has anything for is only tagged. `--repository <name>`, `--no-build` and `--no-wait`
+and a module that neither has anything for is only tagged. `--repository <name>` and `--no-wait`
 are passed on to `jpm publish`. When nothing provides `jpm publish`, `jpm changeset publish` says so and only
 tags.
 
