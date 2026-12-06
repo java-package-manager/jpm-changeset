@@ -3,7 +3,7 @@
 {
   "name": "jpm-changeset",
   "group": "dev.jpm",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Versions and changelogs for jpm projects from changeset files, like changesets for npm",
   "license": "MIT",
   "url": "https://github.com/java-package-manager/jpm-changeset",
@@ -27,7 +27,7 @@
           "--major": { "description": "A breaking change" },
           "--minor": { "description": "A new feature" },
           "--patch": { "description": "A fix" },
-          "--message": { "argument": "summary", "description": "The summary for the changelog" },
+          "--message": { "short": "-m", "argument": "summary", "description": "The summary for the changelog" },
           "--empty": { "description": "A changeset that releases nothing, for changes that need none" }
         }
       },
@@ -43,7 +43,7 @@
           "--major": { "description": "A breaking change" },
           "--minor": { "description": "A new feature" },
           "--patch": { "description": "A fix" },
-          "--message": { "argument": "summary", "description": "The summary for the changelog" },
+          "--message": { "short": "-m", "argument": "summary", "description": "The summary for the changelog" },
           "--empty": { "description": "A changeset that releases nothing, for changes that need none" }
         }
       },
