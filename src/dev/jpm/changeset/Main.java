@@ -42,8 +42,8 @@ public final class Main {
                                       jpm-changeset.jsonc is not valid
               jpm changeset version   Apply the changesets: bump versions, write CHANGELOG.md, delete them
               jpm changeset publish   Release every module whose version has no tag yet: jpm publish --module <name>
-                                      (maven-publish, mc-publish, ...), then a tag; only tags when nothing provides
-                                      jpm publish
+                                      (maven-publish, mc-publish, ...), then a tag; a module nothing publishes gets
+                                      no tag; only tags when nothing provides jpm publish
                 --tag-only            Only tag, without jpm publish (for projects released as Git tags)
                 --repository <name>, --no-wait
                                       Passed on to jpm publish
@@ -394,6 +394,11 @@ public final class Main {
      */
     static final int NOT_PROVIDED = 127;
 
+    /**
+     * The exit code jpm gives when nothing on an alias had anything to do for the call.
+     */
+    static final int NOTHING_TO_DO = 3;
+
     static int publish(Path root, List<String> args) {
         String exe = env("JPM_EXE", "jpm");
         return publish(load(root), root, args, (jpmArgs, quiet) -> {
@@ -420,8 +425,9 @@ public final class Main {
 
     /**
      * Releases every module whose version has no tag yet: {@code jpm publish --module <name>} (the extensions on the
-     * {@code publish} alias decide what a module needs), then a tag. Only tags with {@code --tag-only}, or when
-     * nothing provides {@code jpm publish}.
+     * {@code publish} alias decide what a module needs), then a tag. A module that nothing on the alias publishes
+     * (jpm exits {@value #NOTHING_TO_DO}) gets no tag. Only tags with {@code --tag-only}, or when nothing provides
+     * {@code jpm publish}.
      */
     static int publish(Workspace ws, Path root, List<String> args, Jpm jpm) {
         PublishOptions o = parsePublish(args, ws.settings());
@@ -429,6 +435,7 @@ public final class Main {
         boolean tagOnly = o.tagOnly();
         boolean probed = false;
         int published = 0;
+        int skipped = 0;
         for (Workspace.Module m : ws.modules()) {
             String tag = ws.modules().size() == 1 ? m.version() : m.name() + "@" + m.version();
             if (git.tagExists(tag)) continue;
@@ -446,6 +453,11 @@ public final class Main {
                 cmd.addAll(List.of("--module", m.name()));
                 step("Publishing", m.name() + " " + m.version());
                 int exit = jpm.run(cmd, false);
+                if (exit == NOTHING_TO_DO) {
+                    info("nothing on `jpm publish` publishes " + m.name() + "; not tagged");
+                    skipped++;
+                    continue;
+                }
                 if (exit != 0)
                     throw new ChangesetException("jpm publish failed for " + m.name() + " (exit " + exit + "); nothing was tagged for it");
             }
@@ -453,7 +465,8 @@ public final class Main {
             step("Tagged", tag);
             published++;
         }
-        if (published == 0) info("Every module's version is tagged already; nothing to publish.");
+        if (published == 0 && skipped == 0) info("Every module's version is tagged already; nothing to publish.");
+        else if (published == 0) info("Nothing to publish.");
         else info("Push the tags with `git push --follow-tags`.");
         return 0;
     }

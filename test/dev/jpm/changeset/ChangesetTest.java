@@ -288,6 +288,18 @@ class ChangesetTest {
     }
 
     @Test
+    void aModuleThatNothingPublishesIsNotTagged(@TempDir Path root) throws Exception {
+        Workspace ws = releasable(root, Settings.none());
+        Git git = new Git(root);
+        FakeJpm jpm = new FakeJpm(0, Map.of("lib", Main.NOTHING_TO_DO));
+        assertEquals(0, Main.publish(ws, root, List.of(), jpm));
+        assertEquals(List.of(List.of("publish", "--help"), List.of("publish", "--module", "lib"),
+                List.of("publish", "--module", "plugin")), jpm.calls(), "the rest still publish");
+        assertFalse(git.tagExists("lib@2.0.0"));
+        assertTrue(git.tagExists("plugin@1.1.0"));
+    }
+
+    @Test
     void aFailingPublishStopsAndTagsNothingForIt(@TempDir Path root) throws Exception {
         Workspace ws = releasable(root, Settings.none());
         Git git = new Git(root);
