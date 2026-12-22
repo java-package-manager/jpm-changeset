@@ -76,6 +76,19 @@ final class Git {
         return r.exit() == 0 ? r.out() : null;
     }
 
+    /**
+     * The names of the files in a folder of the project as it was where this branch left {@code base}.
+     */
+    List<String> filesAtBase(String base, String folder) {
+        Result mb = run("merge-base", base, "HEAD");
+        if (mb.exit() != 0) return List.of();
+        Result r = run("ls-tree", "-z", "--name-only", mb.out().strip(), folder + "/");
+        if (r.exit() != 0) throw new ChangesetException("git could not list " + folder + ": " + r.out().strip());
+        List<String> out = new ArrayList<>();
+        for (String f : r.out().split("\0")) if (!f.isEmpty()) out.add(f.substring(f.lastIndexOf('/') + 1));
+        return out;
+    }
+
     boolean tagExists(String tag) {
         return run("rev-parse", "--verify", "--quiet", "refs/tags/" + tag).exit() == 0;
     }

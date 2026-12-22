@@ -128,13 +128,20 @@ themselves. For other editors, add it to the file:
 ## Checking
 
 `jpm changeset status --check` fails when a module changed since the base branch (`--since <ref>`, by
-default `origin/main`, else `main`) and no changeset releases it, or when `jpm-changeset.jsonc` is not valid
-(see [Settings](#settings)). It is also the `changeset:status` check of `jpm check`, so CI catches a pull
-request that forgot its changeset or broke the settings, each problem with its file and line:
+default `origin/main`, else `main`) and no changeset releases it, when a version changed other than by a
+release, or when `jpm-changeset.jsonc` is not valid (see [Settings](#settings)). It is also the
+`changeset:status` check of `jpm check`, so CI catches a pull request that forgot its changeset, changed a
+version by hand or broke the settings, each problem with its file and line:
 
 ```yaml
 - run: jpm check --frozen
 ```
+
+A version may only change to what `jpm changeset version` makes of the changesets on the base branch, and
+those changesets must be applied. That is what changeset-action's version pull request does, and running
+`jpm changeset version` on a branch of your own passes too, whatever the branch is called. The changesets must be
+on the base branch first: adding one and applying it in the same pull request fails. A new module can start at
+any version.
 
 ## Developing
 

@@ -38,7 +38,8 @@ public final class Main {
                 --empty               A changeset that releases nothing
               jpm changeset status    List the pending changesets and the versions they give
                 --since <ref>         The branch to compare with (default: origin/main, else main)
-                --check               Fail when a module changed since then has no changeset, or when
+                --check               Fail when a module changed since then has no changeset, when a
+                                      version changed other than by jpm changeset version, or when
                                       jpm-changeset.jsonc is not valid
               jpm changeset version   Apply the changesets: bump versions, write CHANGELOG.md, delete them
               jpm changeset publish   Release every module whose version has no tag yet: jpm publish --module <name>
@@ -277,11 +278,16 @@ public final class Main {
             problems.add(p);
             if (!forJpm) System.err.println("error: " + s);
         }
+        Map<String, Map<String, Object>> versions = valid ? versionChanges(git, base, ws, changesets, pre) : Map.of();
+        for (Map<String, Object> p : versions.values()) {
+            if (p == null) continue;
+            problems.add(p);
+            if (!forJpm) System.err.println("error: " + p.get("message") + "\n  hint: " + p.get("hint"));
+        }
         if (!anyEmpty) {
             for (String m : changed) {
-                if (covered.contains(m)) continue;
+                if (covered.contains(m) || versions.containsKey(m)) continue;
                 Workspace.Module mod = ws.module(m);
-                if (released(git, base, mod)) continue;
                 Map<String, Object> p = new LinkedHashMap<>();
                 p.put("severity", "error");
                 p.put("message", m + " changed since " + base + ", but no changeset releases it");
@@ -299,13 +305,63 @@ public final class Main {
     }
 
     /**
-     * True if the module's version differs from the one at {@code base}: the change is a release, such as the
-     * Version packages pull request, which deletes the changesets it applies.
+     * The project where this branch left {@code base}.
      */
-    static boolean released(Git git, String base, Workspace.Module mod) {
-        String before = git.fileAtBase(base, mod.versionFile());
-        String was = before == null ? null : Manifests.version(before);
-        return was != null && !was.equals(mod.version());
+    static Base base(Git git, String base, Workspace ws) {
+        Map<String, String> versions = new LinkedHashMap<>();
+        String rootManifest = git.fileAtBase(base, ws.root().resolve("project.jsonc"));
+        for (Workspace.Module m : ws.modules()) {
+            String own = git.fileAtBase(base, m.dir().resolve("project.jsonc"));
+            if (own == null) continue;
+            String v = Manifests.version(own);
+            if (v == null && rootManifest != null) v = Manifests.version(rootManifest);
+            if (v != null) versions.put(m.name(), v);
+        }
+        Path dir = ws.root().resolve(Changeset.DIR);
+        List<Changeset> changesets = new ArrayList<>();
+        Pre pre = null;
+        for (String name : git.filesAtBase(base, Changeset.DIR)) {
+            if (name.equals(Pre.FILE)) pre = Pre.parse(git.fileAtBase(base, dir.resolve(name)));
+            else if (Changeset.isChangeset(name))
+                changesets.add(Changeset.parse(name.substring(0, name.length() - 3), git.fileAtBase(base, dir.resolve(name))));
+        }
+        return new Base(versions, changesets, pre);
+    }
+
+    /**
+     * The modules whose version is not the one it was at {@code base}, each with its problem, or with null when the
+     * version is what applying the base's changesets gives, as in changeset-action's version pull request. Modules that
+     * share a version have one problem, at the first of them.
+     */
+    static Map<String, Map<String, Object>> versionChanges(Git git, String base, Workspace ws, List<Changeset> changesets, Pre pre) {
+        Base before = base(git, base, ws);
+        Map<String, String> now = new LinkedHashMap<>();
+        for (Workspace.Module m : ws.modules()) {
+            String was = before.versions().get(m.name());
+            String is = Manifests.version(read(m.versionFile()));
+            if (was != null && is != null && !was.equals(is)) now.put(m.name(), is);
+        }
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        if (now.isEmpty()) return out;
+        Map<String, String> released = before.released(ws, changesets, pre);
+        Set<Path> reported = new LinkedHashSet<>();
+        now.forEach((name, version) -> {
+            Path file = ws.module(name).versionFile();
+            if (version.equals(released.get(name)) || !reported.add(file)) {
+                out.put(name, null);
+                return;
+            }
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("severity", "error");
+            p.put("message", "the version of " + name + " changed from " + before.versions().get(name) + " to " + version + " since " + base
+                    + ", but not by applying the changesets there");
+            p.put("file", ws.root().relativize(file).toString());
+            p.put("line", Manifests.versionLine(read(file)));
+            p.put("hint", "set it back to " + before.versions().get(name) + " and add a changeset with `jpm changeset add --module " + name
+                    + "`; `jpm changeset version` changes versions, in a pull request of its own");
+            out.put(name, p);
+        });
+        return out;
     }
 
     static int version(Path root, List<String> args) {

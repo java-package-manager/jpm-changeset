@@ -23,6 +23,15 @@ public final class Manifests {
     }
 
     /**
+     * The line of the top-level {@code "version"} of {@code source}, counted from 1, or null if it has none.
+     */
+    static Integer versionLine(String source) {
+        if (version(source) == null) return null;
+        int start = Jsonc.parseNode(source).members.get("version").value.start;
+        return 1 + (int) source.substring(0, start).chars().filter(c -> c == '\n').count();
+    }
+
+    /**
      * {@code source} with its top-level {@code "version"} set to {@code version}.
      */
     public static String withVersion(String source, String version) {
