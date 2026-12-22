@@ -12,6 +12,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,7 +40,6 @@ class ChangesetTest {
         assertThrows(ChangesetException.class, () -> Changeset.parse("x", "---\ncore: huge\n---\n"));
     }
 
-    @SuppressWarnings("unchecked")
     private static Workspace workspace(Path root) throws Exception {
         Files.writeString(root.resolve("project.jsonc"), "{ \"name\": \"shop\", \"version\": \"1.0.0\", \"workspace\": [\"core\", \"api\", \"app\", \"docs\"] }");
         for (String m : List.of("core", "api", "app", "docs")) Files.createDirectories(root.resolve(m));
@@ -47,6 +47,11 @@ class ChangesetTest {
         Files.writeString(root.resolve("api/project.jsonc"), "{ \"name\": \"api\" }");
         Files.writeString(root.resolve("app/project.jsonc"), "{ \"name\": \"app\" }");
         Files.writeString(root.resolve("docs/project.jsonc"), "{\n  // the docs site\n  \"name\": \"docs\",\n  \"version\": \"0.3.0\"\n}\n");
+        return Workspace.of(Results.project(project(root)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> project(Path root) {
         String load = """
                 { "dir": "%s", "name": "shop", "version": "1.0.0", "workspace": true, "modules": [
                   { "name": "core", "group": "g", "version": "1.2.0", "dir": "%s/core" },
@@ -56,7 +61,7 @@ class ChangesetTest {
                     "dependencies": [{ "key": "workspace:api", "kind": "workspace", "module": "api" }] },
                   { "name": "docs", "version": "0.3.0", "dir": "%s/docs" } ] }
                 """.formatted(root, root, root, root, root);
-        return Workspace.of(Results.project((Map<String, Object>) Jsonc.parse(load)));
+        return (Map<String, Object>) Jsonc.parse(load);
     }
 
     @Test
@@ -341,20 +346,115 @@ class ChangesetTest {
         assertTrue(new Git(root).tagExists("2.0.0"), "a project with one module tags the bare version");
     }
 
-    @Test
-    void aVersionBumpSinceTheBaseIsARelease(@TempDir Path root) throws Exception {
+    private static void commit(Git git) {
+        assertEquals(0, git.run("add", "-A").exit());
+        assertEquals(0, git.run("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "c").exit());
+    }
+
+    private static Git versioned(Path root, String changeset) throws Exception {
+        workspace(root);
         Git git = new Git(root);
-        Path manifest = root.resolve("project.jsonc");
-        Files.writeString(manifest, "{ \"name\": \"core\", \"version\": \"1.0.0\" }\n");
-        for (String[] a : List.of(new String[]{"init", "-q", "-b", "main"}, new String[]{"add", "-A"},
-                new String[]{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "1.0.0"},
-                new String[]{"switch", "-q", "-c", "release"})) {
-            assertEquals(0, git.run(a).exit());
-        }
-        Files.writeString(manifest, "{ \"name\": \"core\", \"version\": \"1.0.1\" }\n");
-        assertTrue(Main.released(git, "main", new Workspace.Module("core", root, "1.0.1", manifest, List.of())));
-        assertFalse(Main.released(git, "main", new Workspace.Module("core", root, "1.0.0", manifest, List.of())));
-        assertEquals("1.0.1", Manifests.version(Files.readString(manifest)));
+        assertEquals(0, git.run("init", "-q", "-b", "main").exit());
+        Files.createDirectories(root.resolve(".changeset"));
+        Files.writeString(root.resolve(".changeset/README.md"), "About changesets.\n");
+        if (changeset != null) Files.writeString(root.resolve(".changeset/one.md"), changeset);
+        commit(git);
+        assertEquals(0, git.run("switch", "-q", "-c", "branch").exit());
+        return git;
+    }
+
+    private static void setVersion(Path manifest, String version) throws Exception {
+        Files.writeString(manifest, Manifests.withVersion(Files.readString(manifest), version));
+    }
+
+    private static Map<String, Map<String, Object>> versionChanges(Git git, Path root) throws Exception {
+        Workspace ws = Workspace.of(Results.project(project(root)));
+        return Main.versionChanges(git, "main", ws, Changeset.readAll(root), Pre.read(root));
+    }
+
+    @Test
+    void aVersionChangedByHandIsAProblem(@TempDir Path root) throws Exception {
+        Git git = versioned(root, null);
+        assertEquals(Map.of(), versionChanges(git, root));
+        setVersion(root.resolve("docs/project.jsonc"), "0.4.0");
+        Map<String, Object> p = versionChanges(git, root).get("docs");
+        assertEquals("the version of docs changed from 0.3.0 to 0.4.0 since main, but not by applying the changesets there", p.get("message"));
+        assertEquals(Path.of("docs/project.jsonc").toString(), p.get("file"));
+        assertEquals(4, p.get("line"));
+        commit(git);
+        assertEquals(p, versionChanges(git, root).get("docs"), "committed or not");
+    }
+
+    @Test
+    void aSharedVersionChangedByHandIsOneProblem(@TempDir Path root) throws Exception {
+        Git git = versioned(root, null);
+        setVersion(root.resolve("project.jsonc"), "1.1.0");
+        Map<String, Map<String, Object>> changes = versionChanges(git, root);
+        assertEquals(List.of("api", "app"), List.copyOf(changes.keySet()));
+        assertEquals("project.jsonc", changes.get("api").get("file"));
+        assertNull(changes.get("app"));
+    }
+
+    @Test
+    void applyingTheBasesChangesetsIsARelease(@TempDir Path root) throws Exception {
+        Git git = versioned(root, "---\n\"core\": minor\n---\n\nA cache.\n");
+        setVersion(root.resolve("core/project.jsonc"), "1.3.0");
+        setVersion(root.resolve("project.jsonc"), "1.0.1");
+        assertNotNull(versionChanges(git, root).get("core"), "the changeset is still pending, so it would be applied twice");
+        Files.delete(root.resolve(".changeset/one.md"));
+        Map<String, Map<String, Object>> changes = versionChanges(git, root);
+        assertEquals(List.of("core", "api", "app"), List.copyOf(changes.keySet()), "with the modules that depend on it");
+        assertTrue(changes.values().stream().allMatch(java.util.Objects::isNull));
+        setVersion(root.resolve("core/project.jsonc"), "1.4.0");
+        assertNotNull(versionChanges(git, root).get("core"), "not the version the changeset gives");
+    }
+
+    @Test
+    void aReleaseStaysOneWhenTheBaseGetsMoreChangesets(@TempDir Path root) throws Exception {
+        Git git = versioned(root, "---\n\"docs\": patch\n---\n\nA typo.\n");
+        Files.writeString(root.resolve(".changeset/two.md"), "---\n\"docs\": minor\n---\n\nA page.\n");
+        commit(git);
+        assertEquals(0, git.run("branch", "-f", "main", "HEAD").exit());
+        Files.delete(root.resolve(".changeset/one.md"));
+        setVersion(root.resolve("docs/project.jsonc"), "0.3.1");
+        assertNull(versionChanges(git, root).get("docs"));
+    }
+
+    @Test
+    void aChangesetAddedAndAppliedOnTheBranchIsNotARelease(@TempDir Path root) throws Exception {
+        Git git = versioned(root, null);
+        Files.writeString(root.resolve(".changeset/one.md"), "---\n\"docs\": minor\n---\n\nA page.\n");
+        commit(git);
+        Files.delete(root.resolve(".changeset/one.md"));
+        setVersion(root.resolve("docs/project.jsonc"), "0.4.0");
+        assertNotNull(versionChanges(git, root).get("docs"));
+    }
+
+    @Test
+    void prereleasesAreReleases(@TempDir Path root) throws Exception {
+        Git git = versioned(root, "---\n\"docs\": minor\n---\n\nA page.\n");
+        new Pre(false, "beta", Map.of("docs", "0.3.0"), List.of(), Map.of()).write(root);
+        commit(git);
+        assertEquals(0, git.run("branch", "-f", "main", "HEAD").exit());
+        setVersion(root.resolve("docs/project.jsonc"), "0.4.0-beta.0");
+        assertNotNull(versionChanges(git, root).get("docs"), "the prerelease state does not have the changeset");
+        new Pre(false, "beta", Map.of("docs", "0.3.0"), List.of("one"), Map.of("docs", 1)).write(root);
+        assertNull(versionChanges(git, root).get("docs"));
+        commit(git);
+        new Pre(true, "beta", Map.of("docs", "0.3.0"), List.of("one"), Map.of("docs", 1)).write(root);
+        commit(git);
+        assertEquals(0, git.run("branch", "-f", "main", "HEAD").exit());
+        Files.delete(root.resolve(".changeset/one.md"));
+        Files.delete(root.resolve(".changeset/pre.json"));
+        setVersion(root.resolve("docs/project.jsonc"), "0.4.0");
+        Map<String, Map<String, Object>> changes = versionChanges(git, root);
+        assertTrue(changes.containsKey("docs"));
+        assertNull(changes.get("docs"), "leaving prerelease mode releases the stable version");
+    }
+
+    @Test
+    void readsVersions() {
+        assertEquals("1.0.1", Manifests.version("{ \"version\": \"1.0.1\" }"));
         assertNull(Manifests.version("{ \"name\": \"core\" }"));
     }
 }

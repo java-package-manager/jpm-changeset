@@ -3,7 +3,7 @@
 {
   "name": "jpm-changeset",
   "group": "dev.jpm",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Versions and changelogs for jpm projects from changeset files, like changesets for npm",
   "license": "MIT",
   "url": "https://github.com/java-package-manager/jpm-changeset",
@@ -58,7 +58,7 @@
             "description": "The branch changes are compared with (default: origin/main, else main)"
           },
           "--check": {
-            "description": "Fail when a changed module has no changeset or jpm-changeset.jsonc is not valid"
+            "description": "Fail when a changed module has no changeset, a version was changed by hand or jpm-changeset.jsonc is not valid"
           }
         }
       },
@@ -89,7 +89,7 @@
     },
     "checks": {
       "status": {
-        "description": "every changed module has a changeset, and jpm-changeset.jsonc is valid",
+        "description": "every changed module has a changeset, no version was changed by hand, and jpm-changeset.jsonc is valid",
         "run": ["java:dev.jpm.changeset.Main", "status", "--check"]
       }
     }

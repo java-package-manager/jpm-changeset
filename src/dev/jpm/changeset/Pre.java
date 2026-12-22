@@ -27,14 +27,25 @@ public record Pre(boolean exiting, String tag, Map<String, String> initialVersio
     /**
      * The prerelease state of a project, or null when it is not in prerelease mode.
      */
-    @SuppressWarnings("unchecked")
     public static Pre read(Path root) {
         Path f = root.resolve(Changeset.DIR).resolve(FILE);
         if (!Files.isRegularFile(f)) return null;
+        try {
+            return parse(Files.readString(f));
+        } catch (IOException e) {
+            throw new ChangesetException("could not read " + f + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * Reads the text of a {@value #FILE}.
+     */
+    @SuppressWarnings("unchecked")
+    static Pre parse(String text) {
         Map<String, Object> m;
         try {
-            m = (Map<String, Object>) Jsonc.parse(Files.readString(f));
-        } catch (IOException | Jsonc.ParseException | ClassCastException e) {
+            m = (Map<String, Object>) Jsonc.parse(text);
+        } catch (Jsonc.ParseException | ClassCastException e) {
             throw new ChangesetException(Changeset.DIR + "/" + FILE + " is not prerelease state jpm changeset wrote: " + e.getMessage());
         }
         Map<String, String> initial = new LinkedHashMap<>();

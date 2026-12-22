@@ -75,13 +75,20 @@ public record Changeset(String id, Map<String, Bump> releases, String summary) {
         try (Stream<Path> files = Files.list(dir)) {
             for (Path f : files.sorted().toList()) {
                 String name = f.getFileName().toString();
-                if (!name.endsWith(".md") || name.equalsIgnoreCase("README.md")) continue;
+                if (!isChangeset(name)) continue;
                 out.add(parse(name.substring(0, name.length() - 3), Files.readString(f)));
             }
         } catch (IOException e) {
             throw new ChangesetException("could not read " + dir + ": " + e.getMessage());
         }
         return out;
+    }
+
+    /**
+     * True if a file of this name in {@code .changeset/} is a changeset.
+     */
+    static boolean isChangeset(String name) {
+        return name.endsWith(".md") && !name.equalsIgnoreCase("README.md");
     }
 
     private static final String[] ADJECTIVES = {"brave", "calm", "eager", "fancy", "gentle", "happy", "jolly", "kind", "lively",
