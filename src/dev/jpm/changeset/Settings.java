@@ -16,9 +16,9 @@ import java.util.Map;
  * right type, every group naming modules of the workspace, and no module in more than one group. Whatever is wrong is
  * in {@link #problems()}, with its line; the other fields then hold what was valid.
  *
- * @param fixed    groups of modules that always release together, at one version
- * @param linked   groups whose released members share the highest new version among them
- * @param tagOnly  {@code publish} only tags, as {@code --tag-only} does
+ * @param fixed groups of modules that always release together, at one version
+ * @param linked groups whose released members share the highest new version among them
+ * @param tagOnly {@code publish} only tags, as {@code --tag-only} does
  * @param problems what is wrong with the file, in the order of the file
  */
 public record Settings(List<List<String>> fixed, List<List<String>> linked, boolean tagOnly, List<Problem> problems) {
@@ -36,8 +36,8 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
      * Something wrong with the file.
      *
      * @param message what is wrong
-     * @param line    the 1-based line, or null when it is about the whole file
-     * @param hint    how to fix it, or null
+     * @param line the 1-based line, or null when it is about the whole file
+     * @param hint how to fix it, or null
      */
     public record Problem(String message, Integer line, String hint) {
         /**
@@ -66,7 +66,8 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
         try {
             return parse(Files.readString(file), modules);
         } catch (IOException e) {
-            return new Settings(List.of(), List.of(), false, List.of(new Problem("cannot be read: " + e.getMessage(), null, null)));
+            return new Settings(
+                    List.of(), List.of(), false, List.of(new Problem("cannot be read: " + e.getMessage(), null, null)));
         }
     }
 
@@ -83,7 +84,8 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
             return new Settings(List.of(), List.of(), false, problems);
         }
         if (!root.isObject()) {
-            problems.add(new Problem("must be an object, such as { \"tagOnly\": true }", Jsonc.lineOf(src, root.start), null));
+            problems.add(new Problem(
+                    "must be an object, such as { \"tagOnly\": true }", Jsonc.lineOf(src, root.start), null));
             return new Settings(List.of(), List.of(), false, problems);
         }
         List<List<String>> fixed = List.of();
@@ -95,7 +97,8 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
             switch (m.key) {
                 case "$schema" -> {
                     if (!m.value.isString())
-                        problems.add(new Problem("\"$schema\" must be a string", line, "the URL or path of jpm-changeset.schema.json"));
+                        problems.add(new Problem(
+                                "\"$schema\" must be a string", line, "the URL or path of jpm-changeset.schema.json"));
                 }
                 case "fixed", "linked" -> {
                     List<List<String>> groups = groups(src, m, modules, groupOf, problems);
@@ -106,16 +109,23 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
                     if (m.value.value instanceof Boolean b) tagOnly = b;
                     else problems.add(new Problem("\"tagOnly\" must be true or false", line, null));
                 }
-                default -> problems.add(new Problem("\"" + m.key + "\" is not a setting", line,
+                default -> problems.add(new Problem(
+                        "\"" + m.key + "\" is not a setting",
+                        line,
                         "the settings are " + String.join(", ", KEYS.stream().map(k -> "\"" + k + "\"").toList())));
             }
         }
         return new Settings(fixed, linked, tagOnly, List.copyOf(problems));
     }
 
-    private static List<List<String>> groups(String src, Jsonc.Member m, Collection<String> modules,
-                                             Map<String, String> groupOf, List<Problem> problems) {
-        String shape = "\"" + m.key + "\" must be a list of groups, each a list of module names, such as [[\"core\", \"api\"]]";
+    private static List<List<String>> groups(
+            String src,
+            Jsonc.Member m,
+            Collection<String> modules,
+            Map<String, String> groupOf,
+            List<Problem> problems) {
+        String shape = "\"" + m.key
+                + "\" must be a list of groups, each a list of module names, such as [[\"core\", \"api\"]]";
         if (!m.value.isArray()) {
             problems.add(new Problem(shape, Jsonc.lineOf(src, m.keyStart), null));
             return List.of();
@@ -137,13 +147,17 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
                 }
                 String name = (String) n.value;
                 if (!modules.contains(name)) {
-                    problems.add(new Problem("\"" + name + "\" in " + where + " is not a module of this project", line,
+                    problems.add(new Problem(
+                            "\"" + name + "\" in " + where + " is not a module of this project",
+                            line,
                             "the modules are " + String.join(", ", modules)));
                     continue;
                 }
                 String first = groupOf.putIfAbsent(name, where);
                 if (first != null) {
-                    problems.add(new Problem("\"" + name + "\" is in " + first + " and in " + where, line,
+                    problems.add(new Problem(
+                            "\"" + name + "\" is in " + first + " and in " + where,
+                            line,
                             "a module can be in one group only, fixed or linked"));
                     continue;
                 }
@@ -159,6 +173,7 @@ public record Settings(List<List<String>> fixed, List<List<String>> linked, bool
      */
     public Settings valid() {
         if (problems.isEmpty()) return this;
-        throw new ChangesetException(FILE + " is not valid:\n  " + String.join("\n  ", problems.stream().map(Problem::toString).toList()));
+        throw new ChangesetException(
+                FILE + " is not valid:\n  " + String.join("\n  ", problems.stream().map(Problem::toString).toList()));
     }
 }

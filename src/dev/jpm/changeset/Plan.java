@@ -19,23 +19,26 @@ public record Plan(Map<String, Release> releases) {
     /**
      * One module's release.
      *
-     * @param module     the module
-     * @param bump       how much its version rises
+     * @param module the module
+     * @param bump how much its version rises
      * @param newVersion its version after the release
-     * @param changes    bump to the summaries of its changesets
-     * @param updated    the workspace modules it depends on that are released too, as name@version; not the ones that share
-     *                   its version (the same manifest's, or a fixed group's), which are always released with it
+     * @param changes bump to the summaries of its changesets
+     * @param updated the workspace modules it depends on that are released too, as name@version; not the ones that share
+     *     its version (the same manifest's, or a fixed group's), which are always released with it
      */
-    public record Release(Workspace.Module module, Bump bump, String newVersion, Map<Bump, List<String>> changes,
-                          List<String> updated) {
-    }
+    public record Release(
+            Workspace.Module module,
+            Bump bump,
+            String newVersion,
+            Map<Bump, List<String>> changes,
+            List<String> updated) {}
 
     /**
      * How releases are grouped, and the prerelease state.
      *
-     * @param fixed  groups of modules that always release together, at one version
+     * @param fixed groups of modules that always release together, at one version
      * @param linked groups whose released members share the highest new version among them
-     * @param pre    the prerelease state, or null
+     * @param pre the prerelease state, or null
      */
     public record Options(List<List<String>> fixed, List<List<String>> linked, Pre pre) {
         public static Options none() {
@@ -57,7 +60,8 @@ public record Plan(Map<String, Release> releases) {
         for (List<String> g : concat(o.fixed(), o.linked())) {
             for (String n : g)
                 if (ws.module(n) == null)
-                    throw new ChangesetException("the group " + g + " names \"" + n + "\", which is not a module of this project");
+                    throw new ChangesetException(
+                            "the group " + g + " names \"" + n + "\", which is not a module of this project");
         }
         Pre pre = o.pre();
         Map<String, Bump> bumps = new LinkedHashMap<>();
@@ -66,12 +70,16 @@ public record Plan(Map<String, Release> releases) {
             boolean inLog = pre == null || pre.exiting() || !pre.released().contains(c.id());
             for (Map.Entry<String, Bump> e : c.releases().entrySet()) {
                 if (ws.module(e.getKey()) == null) {
-                    throw new ChangesetException(Changeset.DIR + "/" + c.id() + ".md names \"" + e.getKey() + "\", which is not a module of this project"
-                            + " (" + String.join(", ", ws.modules().stream().map(Workspace.Module::name).toList()) + ")");
+                    throw new ChangesetException(Changeset.DIR + "/" + c.id() + ".md names \"" + e.getKey()
+                            + "\", which is not a module of this project"
+                            + " (" + String.join(", ", ws.modules().stream().map(Workspace.Module::name).toList())
+                            + ")");
                 }
                 bumps.merge(e.getKey(), e.getValue(), Bump::max);
                 if (inLog && !c.summary().isBlank()) {
-                    changes.computeIfAbsent(e.getKey(), k -> new LinkedHashMap<>()).computeIfAbsent(e.getValue(), k -> new ArrayList<>()).add(c.summary());
+                    changes.computeIfAbsent(e.getKey(), k -> new LinkedHashMap<>())
+                            .computeIfAbsent(e.getValue(), k -> new ArrayList<>())
+                            .add(c.summary());
                 }
             }
         }
@@ -96,7 +104,8 @@ public record Plan(Map<String, Release> releases) {
             }
             for (List<String> g : o.fixed()) {
                 Bump max = null;
-                for (String n : g) if (bumps.containsKey(n)) max = max == null ? bumps.get(n) : max.max(bumps.get(n));
+                for (String n : g)
+                    if (bumps.containsKey(n)) max = max == null ? bumps.get(n) : max.max(bumps.get(n));
                 if (max == null) continue;
                 for (String n : g) {
                     if (bumps.get(n) != max) {
@@ -121,7 +130,8 @@ public record Plan(Map<String, Release> releases) {
             for (String n : g)
                 if (next.containsKey(n) && (max == null || compare(next.get(n), max) > 0)) max = next.get(n);
             if (max == null) continue;
-            for (String n : g) if (next.containsKey(n)) next.put(n, max);
+            for (String n : g)
+                if (next.containsKey(n)) next.put(n, max);
         }
         Map<String, Release> out = new LinkedHashMap<>();
         for (Workspace.Module m : ws.modules()) {
@@ -135,7 +145,9 @@ public record Plan(Map<String, Release> releases) {
             Set<String> updated = new LinkedHashSet<>();
             for (String d : r.module().dependsOn()) {
                 Release dep = out.get(d);
-                if (dep == null || dep.module().versionFile().equals(r.module().versionFile()) || inOneGroup(o.fixed(), d, r.module().name()))
+                if (dep == null
+                        || dep.module().versionFile().equals(r.module().versionFile())
+                        || inOneGroup(o.fixed(), d, r.module().name()))
                     continue;
                 updated.add(d + "@" + dep.newVersion());
             }
@@ -145,7 +157,8 @@ public record Plan(Map<String, Release> releases) {
     }
 
     private static boolean inOneGroup(List<List<String>> groups, String a, String b) {
-        for (List<String> g : groups) if (g.contains(a) && g.contains(b)) return true;
+        for (List<String> g : groups)
+            if (g.contains(a) && g.contains(b)) return true;
         return false;
     }
 
@@ -165,7 +178,8 @@ public record Plan(Map<String, Release> releases) {
     static int compare(String a, String b) {
         String[] x = a.split("[-+]", 2)[0].split("\\."), y = b.split("[-+]", 2)[0].split("\\.");
         for (int i = 0; i < 3; i++) {
-            int c = Integer.compare(i < x.length ? Integer.parseInt(x[i]) : 0, i < y.length ? Integer.parseInt(y[i]) : 0);
+            int c = Integer.compare(
+                    i < x.length ? Integer.parseInt(x[i]) : 0, i < y.length ? Integer.parseInt(y[i]) : 0);
             if (c != 0) return c;
         }
         return 0;
