@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 /**
@@ -22,9 +23,9 @@ import java.util.stream.Stream;
  * Add a cache for parsed manifests.
  * }</pre>
  *
- * @param id       its file name without {@code .md}
+ * @param id its file name without {@code .md}
  * @param releases module name to bump; empty for an empty changeset
- * @param summary  the Markdown summary
+ * @param summary the Markdown summary
  */
 public record Changeset(String id, Map<String, Bump> releases, String summary) {
     public static final String DIR = ".changeset";
@@ -44,7 +45,9 @@ public record Changeset(String id, Map<String, Bump> releases, String summary) {
             int colon = line.lastIndexOf(':');
             if (colon < 0) throw new ChangesetException(id + ".md: \"" + line + "\" is not \"module\": bump");
             String module = line.substring(0, colon).strip();
-            if (module.length() >= 2 && (module.startsWith("\"") && module.endsWith("\"") || module.startsWith("'") && module.endsWith("'"))) {
+            if (module.length() >= 2
+                    && (module.startsWith("\"") && module.endsWith("\"")
+                            || module.startsWith("'") && module.endsWith("'"))) {
                 module = module.substring(1, module.length() - 1);
             }
             releases.merge(module, Bump.parse(line.substring(colon + 1)), Bump::max);
@@ -91,18 +94,22 @@ public record Changeset(String id, Map<String, Bump> releases, String summary) {
         return name.endsWith(".md") && !name.equalsIgnoreCase("README.md");
     }
 
-    private static final String[] ADJECTIVES = {"brave", "calm", "eager", "fancy", "gentle", "happy", "jolly", "kind", "lively",
-            "merry", "nice", "proud", "quick", "silly", "tidy", "witty", "young", "zealous", "bright", "clever"};
-    private static final String[] NOUNS = {"apples", "bees", "cats", "dogs", "eagles", "foxes", "geese", "hats", "islands",
-            "jars", "kites", "lamps", "moons", "nets", "owls", "pens", "rivers", "stars", "trees", "waves"};
+    private static final String[] ADJECTIVES = {
+        "brave", "calm", "eager", "fancy", "gentle", "happy", "jolly", "kind", "lively", "merry", "nice", "proud",
+        "quick", "silly", "tidy", "witty", "young", "zealous", "bright", "clever"
+    };
+    private static final String[] NOUNS = {
+        "apples", "bees", "cats", "dogs", "eagles", "foxes", "geese", "hats", "islands", "jars", "kites", "lamps",
+        "moons", "nets", "owls", "pens", "rivers", "stars", "trees", "waves"
+    };
 
     /**
      * A readable file name that is not taken yet in {@code dir}, such as {@code brave-cats-sing}.
      */
-    public static String newId(Path dir, java.util.random.RandomGenerator random) {
+    public static String newId(Path dir, RandomGenerator random) {
         for (int i = 0; ; i++) {
-            String id = ADJECTIVES[random.nextInt(ADJECTIVES.length)] + "-" + NOUNS[random.nextInt(NOUNS.length)] + "-"
-                    + NOUNS[random.nextInt(NOUNS.length)] + (i < 20 ? "" : "-" + i);
+            String id = ADJECTIVES[random.nextInt(ADJECTIVES.length)] + "-" + NOUNS[random.nextInt(NOUNS.length)]
+                    + "-" + NOUNS[random.nextInt(NOUNS.length)] + (i < 20 ? "" : "-" + i);
             if (!Files.exists(dir.resolve(id + ".md"))) return id;
         }
     }

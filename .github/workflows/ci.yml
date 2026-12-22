@@ -52,9 +52,8 @@ jobs:
       - name: Build
         run: jpm build
 
-
   # jpm installs extensions from their Git source, so a release is just a tag: it is what
-  # `jpm add -g github:java-package-manager/jpm-changeset` resolves (^<version>) instead of the main branch.
+  # `jpm add github:java-package-manager/jpm-changeset` resolves (^<version>) instead of the main branch.
   tag:
     name: tag
     if: needs.version.outputs.release == 'true'
