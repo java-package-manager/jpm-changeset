@@ -16,7 +16,8 @@ final class Git {
         this.dir = dir;
     }
 
-    record Result(int exit, String out) {}
+    record Result(int exit, String out) {
+    }
 
     Result run(String... args) {
         List<String> cmd = new ArrayList<>(List.of("git"));
@@ -54,7 +55,7 @@ final class Git {
         if (top.exit() != 0) throw new ChangesetException("not in a git repository: " + top.out().strip());
         Path root = Path.of(top.out().strip());
         List<Path> out = new ArrayList<>();
-        for (String spec : new String[] {base + "...HEAD", null}) {
+        for (String spec : new String[]{base + "...HEAD", null}) {
             Result r = spec == null
                     ? run("status", "--porcelain", "--untracked-files=all")
                     : run("diff", "--name-only", spec);

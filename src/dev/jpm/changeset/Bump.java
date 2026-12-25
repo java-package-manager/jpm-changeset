@@ -1,5 +1,7 @@
 package dev.jpm.changeset;
 
+import java.util.Locale;
+
 /**
  * How much a release raises a version: major for breaking changes, minor for features, patch for fixes.
  */
@@ -10,7 +12,7 @@ public enum Bump {
      * The bump named in a changeset ({@code major}, {@code minor} or {@code patch}).
      */
     public static Bump parse(String s) {
-        return switch (s.strip().toLowerCase(java.util.Locale.ROOT)) {
+        return switch (s.strip().toLowerCase(Locale.ROOT)) {
             case "major" -> MAJOR;
             case "minor" -> MINOR;
             case "patch" -> PATCH;
@@ -62,6 +64,6 @@ public enum Bump {
 
     @Override
     public String toString() {
-        return name().toLowerCase(java.util.Locale.ROOT);
+        return name().toLowerCase(Locale.ROOT);
     }
 }
