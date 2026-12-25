@@ -484,7 +484,7 @@ class ChangesetTest {
         Files.writeString(manifest, Manifests.withVersion(Files.readString(manifest), version));
     }
 
-    private static Map<String, Map<String, Object>> versionChanges(Git git, Path root) throws Exception {
+    private static Map<String, Map<String, Object>> versionChanges(Git git, Path root) {
         Workspace ws = Workspace.of(Results.project(project(root)));
         return Main.versionChanges(git, "main", ws, Changeset.readAll(root), Pre.read(root));
     }
