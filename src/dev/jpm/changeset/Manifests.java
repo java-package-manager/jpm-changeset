@@ -6,7 +6,8 @@ import dev.jpm.api.json.Jsonc;
  * Edits a project.jsonc in place: only the text of the value changes, so comments and layout stay.
  */
 public final class Manifests {
-    private Manifests() {}
+    private Manifests() {
+    }
 
     /**
      * The top-level {@code "version"} of {@code source}, or null if it has none or cannot be read.

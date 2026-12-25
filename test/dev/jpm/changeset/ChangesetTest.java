@@ -37,7 +37,9 @@ class ChangesetTest {
     @Test
     void readsAndWritesChangesets() {
         Changeset c = Changeset.parse(
-                "brave-cats", "---\n\"core\": minor\napp: patch\n'core': patch\n---\n\nAdd a cache.\n\nIt is fast.\n");
+                "brave-cats",
+                "---\n\"core\": minor\napp: patch\n'core': patch\n---\n\nAdd a cache.\n\nIt is fast.\n"
+        );
         assertEquals(Map.of("core", Bump.MINOR, "app", Bump.PATCH), c.releases());
         assertEquals("Add a cache.\n\nIt is fast.", c.summary());
         assertEquals(c, Changeset.parse("brave-cats", c.format()));
@@ -50,14 +52,16 @@ class ChangesetTest {
         Files.writeString(
                 root.resolve("project.jsonc"),
                 "{ \"name\": \"shop\", \"version\": \"1.0.0\", \"workspace\": [\"core\", \"api\", \"app\", \"docs\"] "
-                        + "}");
+                        + "}"
+        );
         for (String m : List.of("core", "api", "app", "docs")) Files.createDirectories(root.resolve(m));
         Files.writeString(root.resolve("core/project.jsonc"), "{ \"name\": \"core\", \"version\": \"1.2.0\" }");
         Files.writeString(root.resolve("api/project.jsonc"), "{ \"name\": \"api\" }");
         Files.writeString(root.resolve("app/project.jsonc"), "{ \"name\": \"app\" }");
         Files.writeString(
                 root.resolve("docs/project.jsonc"),
-                "{\n  // the docs site\n  \"name\": \"docs\",\n  \"version\": \"0.3.0\"\n}\n");
+                "{\n  // the docs site\n  \"name\": \"docs\",\n  \"version\": \"0.3.0\"\n}\n"
+        );
         return Workspace.of(Results.project(project(root)));
     }
 
@@ -73,7 +77,12 @@ class ChangesetTest {
                             "dependencies": [{ "key": "workspace:api", "kind": "workspace", "module": "api" }] },
                           { "name": "docs", "version": "0.3.0", "dir": "%s/docs" } ] }
                         """.formatted(
-                        root, root, root, root, root);
+                        root,
+                        root,
+                        root,
+                        root,
+                        root
+                );
         return (Map<String, Object>) Jsonc.parse(load);
     }
 
@@ -100,7 +109,9 @@ class ChangesetTest {
                 """, modules);
         assertEquals(List.of(), ok.problems());
         assertEquals(
-                new Settings(List.of(List.of("core", "api")), List.of(List.of("web", "admin")), true, List.of()), ok);
+                new Settings(List.of(List.of("core", "api")), List.of(List.of("web", "admin")), true, List.of()),
+                ok
+        );
         Settings bad = Settings.parse("""
                 {
                   "fixd": [],
@@ -115,39 +126,51 @@ class ChangesetTest {
                         new Settings.Problem(
                                 "\"fixd\" is not a setting",
                                 2,
-                                "the settings are \"$schema\", \"fixed\", \"linked\", \"tagOnly\""),
+                                "the settings are \"$schema\", \"fixed\", \"linked\", \"tagOnly\""
+                        ),
                         new Settings.Problem(
                                 "\"api\" is in \"fixed\"[0] and in \"fixed\"[1]",
                                 3,
-                                "a module can be in one group only, fixed or linked"),
+                                "a module can be in one group only, fixed or linked"
+                        ),
                         new Settings.Problem(
                                 "\"fixed\" must be a list of groups, each a list of module names, such as [[\"core\", "
                                         + "\"api\"]]",
                                 3,
-                                null),
+                                null
+                        ),
                         new Settings.Problem(
                                 "\"core\" is in \"fixed\"[0] and in \"linked\"[0]",
                                 4,
-                                "a module can be in one group only, fixed or linked"),
+                                "a module can be in one group only, fixed or linked"
+                        ),
                         new Settings.Problem(
                                 "\"cli\" in \"linked\"[0] is not a module of this project",
                                 4,
-                                "the modules are core, api, web, admin"),
+                                "the modules are core, api, web, admin"
+                        ),
                         new Settings.Problem(
                                 "\"linked\" must be a list of groups, each a list of module names, such as [[\"core\", "
                                         + "\"api\"]]",
                                 4,
-                                null),
+                                null
+                        ),
                         new Settings.Problem("\"tagOnly\" must be true or false", 5, null),
                         new Settings.Problem(
-                                "\"$schema\" must be a string", 6, "the URL or path of jpm-changeset.schema.json")),
-                bad.problems());
+                                "\"$schema\" must be a string",
+                                6,
+                                "the URL or path of jpm-changeset.schema.json"
+                        )
+                ),
+                bad.problems()
+        );
         assertEquals(List.of(List.of("core", "api"), List.of("web")), bad.fixed(), "what is valid is kept");
         assertThrows(ChangesetException.class, bad::valid);
         assertEquals(
                 3,
                 Settings.parse("{\n\n  \"tagOnly\": tru\n}", modules).problems().get(0).line(),
-                "a parse error has its line");
+                "a parse error has its line"
+        );
         assertEquals(1, Settings.parse("[]", modules).problems().size());
         assertEquals(Settings.none(), Settings.read(Path.of("no-such-folder"), modules));
     }
@@ -158,7 +181,9 @@ class ChangesetTest {
         Map<String, Object> schema =
                 (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("jpm-changeset.schema.json")));
         assertEquals(
-                new TreeSet<>(Settings.KEYS), new TreeSet<>(((Map<String, Object>) schema.get("properties")).keySet()));
+                new TreeSet<>(Settings.KEYS),
+                new TreeSet<>(((Map<String, Object>) schema.get("properties")).keySet())
+        );
         assertFalse((Boolean) schema.get("additionalProperties"));
         String readme = Files.readString(Path.of("README.md"));
         Matcher m = Pattern.compile("```jsonc\n(.*?)```", Pattern.DOTALL).matcher(readme);
@@ -167,7 +192,8 @@ class ChangesetTest {
             assertEquals(
                     List.of(),
                     Settings.parse(m.group(1), List.of("core", "api", "web", "admin")).problems(),
-                    m.group(1));
+                    m.group(1)
+            );
             examples++;
         }
         assertTrue(examples >= 3, "the README shows tagOnly, the groups and $schema");
@@ -181,11 +207,14 @@ class ChangesetTest {
                 ws,
                 List.of(
                         Changeset.parse("a", "---\ncore: minor\n---\n\nAdd a cache.\n"),
-                        Changeset.parse("b", "---\ncore: patch\n---\n\nFix a leak.\n")));
+                        Changeset.parse("b", "---\ncore: patch\n---\n\nFix a leak.\n")
+                )
+        );
         assertEquals(
                 List.of("core", "api", "app"),
                 List.copyOf(plan.releases().keySet()),
-                "api depends on core; app shares api's version, so it is released with it");
+                "api depends on core; app shares api's version, so it is released with it"
+        );
         assertEquals("1.3.0", plan.releases().get("core").newVersion());
         assertEquals("1.0.1", plan.releases().get("api").newVersion());
         assertEquals("1.0.1", plan.releases().get("app").newVersion());
@@ -193,16 +222,20 @@ class ChangesetTest {
         assertEquals(
                 List.of(),
                 plan.releases().get("app").updated(),
-                "api shares app's version, so it is always released with it");
+                "api shares app's version, so it is always released with it"
+        );
         assertEquals(
                 "## 1.3.0\n\n### Minor Changes\n\n- Add a cache.\n\n### Patch Changes\n\n- Fix a leak.\n",
-                Plan.entry(plan.releases().get("core")));
+                Plan.entry(plan.releases().get("core"))
+        );
         assertEquals(
                 "## 1.0.1\n\n### Patch Changes\n\n- Updated dependencies: core@1.3.0\n",
-                Plan.entry(plan.releases().get("api")));
+                Plan.entry(plan.releases().get("api"))
+        );
         ChangesetException e = assertThrows(
                 ChangesetException.class,
-                () -> Plan.of(ws, List.of(Changeset.parse("c", "---\nweb: patch\n---\n\nx\n"))));
+                () -> Plan.of(ws, List.of(Changeset.parse("c", "---\nweb: patch\n---\n\nx\n")))
+        );
         assertTrue(e.getMessage().contains("\"web\", which is not a module"), e.getMessage());
         Plan shared = Plan.of(ws, List.of(Changeset.parse("d", "---\napp: minor\n---\n\nNew page.\n")));
         assertEquals("1.1.0", shared.releases().get("api").newVersion(), "api shares app's version file");
@@ -215,7 +248,8 @@ class ChangesetTest {
         String second = Plan.prepend(first, "core", "## 1.2.0\n\n### Patch Changes\n\n- Two.\n");
         assertEquals(
                 "# core\n\n## 1.2.0\n\n### Patch Changes\n\n- Two.\n\n## 1.1.0\n\n### Minor Changes\n\n- One.\n",
-                second);
+                second
+        );
         String manifest =
                 "{\n  // the docs site\n  \"name\": \"docs\",\n  \"version\": \"0.3.0\", // bumped by changesets\n  "
                         + "\"java\": \"21\"\n}\n";
@@ -249,24 +283,30 @@ class ChangesetTest {
         Settings none = Settings.none();
         assertEquals(
                 new Main.PublishOptions(false, List.of("--repository", "central")),
-                Main.parsePublish(List.of("--repository", "central"), none));
+                Main.parsePublish(List.of("--repository", "central"), none)
+        );
         assertThrows(
                 ChangesetException.class,
                 () -> Main.parsePublish(List.of("central"), none),
-                "jpm publish takes options only");
+                "jpm publish takes options only"
+        );
         assertEquals(new Main.PublishOptions(true, List.of()), Main.parsePublish(List.of("--tag-only"), none));
         assertEquals(
                 new Main.PublishOptions(true, List.of()),
-                Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": true }", List.of())));
+                Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": true }", List.of()))
+        );
         assertEquals(
                 new Main.PublishOptions(false, List.of()),
-                Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": false }", List.of())));
+                Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": false }", List.of()))
+        );
         assertThrows(
                 ChangesetException.class,
-                () -> Main.parsePublish(List.of("--tag-only", "--repository", "central"), none));
+                () -> Main.parsePublish(List.of("--tag-only", "--repository", "central"), none)
+        );
         assertThrows(
                 ChangesetException.class,
-                () -> Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": \"yes\" }", List.of())));
+                () -> Main.parsePublish(List.of(), Settings.parse("{ \"tagOnly\": \"yes\" }", List.of()))
+        );
     }
 
     @Test
@@ -276,7 +316,10 @@ class ChangesetTest {
         Plan fixed = Plan.of(ws, List.of(core), new Plan.Options(List.of(List.of("core", "docs")), List.of(), null));
         assertEquals("1.3.0", fixed.releases().get("core").newVersion());
         assertEquals(
-                "1.3.0", fixed.releases().get("docs").newVersion(), "a fixed group shares the highest version, bumped");
+                "1.3.0",
+                fixed.releases().get("docs").newVersion(),
+                "a fixed group shares the highest version, bumped"
+        );
         Changeset both = Changeset.parse("b", "---\ncore: patch\ndocs: minor\n---\n\nx\n");
         Plan linked = Plan.of(ws, List.of(both), new Plan.Options(List.of(), List.of(List.of("core", "docs")), null));
         assertEquals("1.2.1", Bump.PATCH.apply("1.2.0"));
@@ -286,7 +329,8 @@ class ChangesetTest {
         assertTrue(!alone.releases().containsKey("docs"), "a linked group does not release members without changes");
         assertThrows(
                 ChangesetException.class,
-                () -> Plan.of(ws, List.of(core), new Plan.Options(List.of(List.of("core", "web")), List.of(), null)));
+                () -> Plan.of(ws, List.of(core), new Plan.Options(List.of(List.of("core", "web")), List.of(), null))
+        );
     }
 
     @Test
@@ -304,17 +348,20 @@ class ChangesetTest {
         assertEquals(
                 "1.3.0-beta.1",
                 p2.releases().get("core").newVersion(),
-                "still bumped from 1.2.0, the version before prerelease mode");
+                "still bumped from 1.2.0, the version before prerelease mode"
+        );
         assertEquals(
                 "## 1.3.0-beta.1\n\n### Patch Changes\n\n- Fix the cache.\n",
                 Plan.entry(p2.releases().get("core")),
-                "only the changesets no prerelease had yet");
+                "only the changesets no prerelease had yet"
+        );
         Pre exit = new Pre(true, "beta", initial, List.of("one", "two"), Map.of("core", 2));
         Plan stable = Plan.of(ws, List.of(one, two), new Plan.Options(List.of(), List.of(), exit));
         assertEquals("1.3.0", stable.releases().get("core").newVersion());
         assertTrue(
                 Plan.entry(stable.releases().get("core")).contains("- Add a cache.")
-                        && Plan.entry(stable.releases().get("core")).contains("- Fix the cache."));
+                        && Plan.entry(stable.releases().get("core")).contains("- Fix the cache.")
+        );
     }
 
     @Test
@@ -333,14 +380,15 @@ class ChangesetTest {
         Files.writeString(root.resolve("project.jsonc"), "{ \"name\": \"root\" }\n");
         Files.writeString(plugin.resolve("CHANGELOG.md"), "# plugin\n\n## 1.1.0\n\n### Minor Changes\n\n- A command\n");
         for (String[] a : List.of(
-                new String[] {"init", "-q", "-b", "main"},
-                new String[] {"config", "user.name", "t"},
-                new String[] {"config", "user.email", "t@example.com"},
-                new String[] {"config", "commit.gpgsign", "false"},
-                new String[] {"config", "tag.gpgsign", "false"},
-                new String[] {"add", "-A"},
-                new String[] {"commit", "-qm", "init"},
-                new String[] {"tag", "-a", "api@1.0.0", "-m", "api 1.0.0"})) {
+                new String[]{"init", "-q", "-b", "main"},
+                new String[]{"config", "user.name", "t"},
+                new String[]{"config", "user.email", "t@example.com"},
+                new String[]{"config", "commit.gpgsign", "false"},
+                new String[]{"config", "tag.gpgsign", "false"},
+                new String[]{"add", "-A"},
+                new String[]{"commit", "-qm", "init"},
+                new String[]{"tag", "-a", "api@1.0.0", "-m", "api 1.0.0"}
+        )) {
             assertEquals(0, git.run(a).exit());
         }
         return new Workspace(
@@ -348,8 +396,10 @@ class ChangesetTest {
                 List.of(
                         new Workspace.Module("api", api, "1.0.0", root.resolve("project.jsonc"), List.of()),
                         new Workspace.Module("lib", lib, "2.0.0", root.resolve("project.jsonc"), List.of()),
-                        new Workspace.Module("plugin", plugin, "1.1.0", root.resolve("project.jsonc"), List.of("api"))),
-                settings);
+                        new Workspace.Module("plugin", plugin, "1.1.0", root.resolve("project.jsonc"), List.of("api"))
+                ),
+                settings
+        );
     }
 
     private record FakeJpm(List<List<String>> calls, int help, Map<String, Integer> exits) implements Main.Jpm {
@@ -379,13 +429,17 @@ class ChangesetTest {
                 List.of(
                         List.of("publish", "--help"),
                         List.of("publish", "--repository", "central", "--module", "lib"),
-                        List.of("publish", "--repository", "central", "--module", "plugin")),
+                        List.of("publish", "--repository", "central", "--module", "plugin")
+                ),
                 jpm.calls(),
-                "every module without a tag, with or without a group; the alias decides what each needs");
+                "every module without a tag, with or without a group; the alias decides what each needs"
+        );
         assertTrue(git.tagExists("lib@2.0.0"));
         assertTrue(git.tagExists("plugin@1.1.0"));
         assertEquals(
-                "plugin 1.1.0", git.run("tag", "-l", "plugin@1.1.0", "--format=%(contents:subject)").out().strip());
+                "plugin 1.1.0",
+                git.run("tag", "-l", "plugin@1.1.0", "--format=%(contents:subject)").out().strip()
+        );
         assertTrue(git.run("tag", "-l", "plugin@1.1.0", "--format=%(contents:body)").out().contains("- A command"));
         FakeJpm again = new FakeJpm(0, Map.of());
         assertEquals(0, Main.publish(ws, root, List.of(), again));
@@ -402,9 +456,11 @@ class ChangesetTest {
                 List.of(
                         List.of("publish", "--help"),
                         List.of("publish", "--module", "lib"),
-                        List.of("publish", "--module", "plugin")),
+                        List.of("publish", "--module", "plugin")
+                ),
                 jpm.calls(),
-                "the rest still publish");
+                "the rest still publish"
+        );
         assertFalse(git.tagExists("lib@2.0.0"));
         assertTrue(git.tagExists("plugin@1.1.0"));
     }
@@ -464,8 +520,10 @@ class ChangesetTest {
                         "commit.gpgsign=false",
                         "commit",
                         "-qm",
-                        "c")
-                        .exit());
+                        "c"
+                )
+                        .exit()
+        );
     }
 
     private static Git versioned(Path root, String changeset) throws Exception {
@@ -484,7 +542,7 @@ class ChangesetTest {
         Files.writeString(manifest, Manifests.withVersion(Files.readString(manifest), version));
     }
 
-    private static Map<String, Map<String, Object>> versionChanges(Git git, Path root) throws Exception {
+    private static Map<String, Map<String, Object>> versionChanges(Git git, Path root) {
         Workspace ws = Workspace.of(Results.project(project(root)));
         return Main.versionChanges(git, "main", ws, Changeset.readAll(root), Pre.read(root));
     }
@@ -497,7 +555,8 @@ class ChangesetTest {
         Map<String, Object> p = versionChanges(git, root).get("docs");
         assertEquals(
                 "the version of docs changed from 0.3.0 to 0.4.0 since main, but not by applying the changesets there",
-                p.get("message"));
+                p.get("message")
+        );
         assertEquals(Path.of("docs/project.jsonc").toString(), p.get("file"));
         assertEquals(4, p.get("line"));
         commit(git);
@@ -520,11 +579,16 @@ class ChangesetTest {
         setVersion(root.resolve("core/project.jsonc"), "1.3.0");
         setVersion(root.resolve("project.jsonc"), "1.0.1");
         assertNotNull(
-                versionChanges(git, root).get("core"), "the changeset is still pending, so it would be applied twice");
+                versionChanges(git, root).get("core"),
+                "the changeset is still pending, so it would be applied twice"
+        );
         Files.delete(root.resolve(".changeset/one.md"));
         Map<String, Map<String, Object>> changes = versionChanges(git, root);
         assertEquals(
-                List.of("core", "api", "app"), List.copyOf(changes.keySet()), "with the modules that depend on it");
+                List.of("core", "api", "app"),
+                List.copyOf(changes.keySet()),
+                "with the modules that depend on it"
+        );
         assertTrue(changes.values().stream().allMatch(Objects::isNull));
         setVersion(root.resolve("core/project.jsonc"), "1.4.0");
         assertNotNull(versionChanges(git, root).get("core"), "not the version the changeset gives");

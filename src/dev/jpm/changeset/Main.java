@@ -59,7 +59,8 @@ public final class Main {
               "tagOnly": true                publish only tags, as --tag-only does }
             """;
 
-    private Main() {}
+    private Main() {
+    }
 
     static void step(String verb, String msg) {
         System.err.println(String.format("%12s", verb) + " " + msg);
@@ -118,7 +119,8 @@ public final class Main {
         }
     }
 
-    record AddOptions(List<String> modules, Bump bump, String message, boolean empty) {}
+    record AddOptions(List<String> modules, Bump bump, String message, boolean empty) {
+    }
 
     static AddOptions parseAdd(List<String> args) {
         List<String> modules = new ArrayList<>();
@@ -199,7 +201,9 @@ public final class Main {
                                                 ", ",
                                                 releases.entrySet().stream()
                                                         .map(e -> e.getKey() + " " + e.getValue())
-                                                        .toList()) + ")"));
+                                                        .toList()
+                                        ) + ")")
+        );
         return 0;
     }
 
@@ -217,7 +221,8 @@ public final class Main {
                     throw new ChangesetException("give the prerelease tag: `jpm changeset pre enter beta`");
                 if (pre != null && !pre.exiting())
                     throw new ChangesetException(
-                            "already in prerelease mode (" + pre.tag() + "); `jpm changeset pre exit` first");
+                            "already in prerelease mode (" + pre.tag() + "); `jpm changeset pre exit` first"
+                    );
                 Workspace ws = load(root);
                 Map<String, String> initial = new LinkedHashMap<>();
                 for (Workspace.Module m : ws.modules()) initial.put(m.name(), m.version());
@@ -226,11 +231,13 @@ public final class Main {
                         args.get(1),
                         initial,
                         pre == null ? new ArrayList<>() : new ArrayList<>(pre.released()),
-                        new LinkedHashMap<>())
+                        new LinkedHashMap<>()
+                )
                         .write(root);
                 step(
                         "Entered",
-                        "prerelease mode: `jpm changeset version` releases versions like 1.3.0-" + args.get(1) + ".0");
+                        "prerelease mode: `jpm changeset version` releases versions like 1.3.0-" + args.get(1) + ".0"
+                );
             }
             case "exit" -> {
                 if (args.size() != 1) throw new ChangesetException("`jpm changeset pre exit` takes nothing more");
@@ -262,7 +269,8 @@ public final class Main {
             info(
                     pre.exiting()
                             ? "Leaving prerelease mode (" + pre.tag() + "): the next version is stable."
-                            : "Prerelease mode: " + pre.tag());
+                            : "Prerelease mode: " + pre.tag()
+            );
         if (changesets.isEmpty()) info("No changesets.");
         for (Changeset c : changesets) {
             info(Changeset.DIR + "/" + c.id() + ".md  "
@@ -270,14 +278,14 @@ public final class Main {
                             ? "(empty)"
                             : String.join(
                                     ", ",
-                                    c.releases().entrySet().stream()
-                                            .map(e -> e.getKey() + " " + e.getValue())
-                                            .toList())));
+                                    c.releases().entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList()
+                            )));
         }
         for (Plan.Release r : valid ? plan.releases().values() : List.<Plan.Release>of()) {
             step(
                     "Releases",
-                    r.module().name() + " " + r.module().version() + " -> " + r.newVersion() + " (" + r.bump() + ")");
+                    r.module().name() + " " + r.module().version() + " -> " + r.newVersion() + " (" + r.bump() + ")"
+            );
         }
         if (!check) return 0;
         Git git = new Git(root);
@@ -326,7 +334,8 @@ public final class Main {
                 p.put(
                         "hint",
                         "add one with `jpm changeset add --module " + m
-                                + "`, or `jpm changeset add --empty` when it needs no release");
+                                + "`, or `jpm changeset add --empty` when it needs no release"
+                );
                 problems.add(p);
                 if (!forJpm) System.err.println("error: " + p.get("message") + "\n  hint: " + p.get("hint"));
             }
@@ -336,7 +345,8 @@ public final class Main {
             step(
                     "Checked",
                     (changed.isEmpty() ? "nothing changed since " + base : "every changed module has a changeset")
-                            + "; " + Settings.FILE + " is valid");
+                            + "; " + Settings.FILE + " is valid"
+            );
         return problems.isEmpty() ? 0 : 1;
     }
 
@@ -360,7 +370,8 @@ public final class Main {
             if (name.equals(Pre.FILE)) pre = Pre.parse(git.fileAtBase(base, dir.resolve(name)));
             else if (Changeset.isChangeset(name))
                 changesets.add(
-                        Changeset.parse(name.substring(0, name.length() - 3), git.fileAtBase(base, dir.resolve(name))));
+                        Changeset.parse(name.substring(0, name.length() - 3), git.fileAtBase(base, dir.resolve(name)))
+                );
         }
         return new Base(versions, changesets, pre);
     }
@@ -371,7 +382,12 @@ public final class Main {
      * share a version have one problem, at the first of them.
      */
     static Map<String, Map<String, Object>> versionChanges(
-            Git git, String base, Workspace ws, List<Changeset> changesets, Pre pre) {
+            Git git,
+            String base,
+            Workspace ws,
+            List<Changeset> changesets,
+            Pre pre
+    ) {
         Base before = base(git, base, ws);
         Map<String, String> now = new LinkedHashMap<>();
         for (Workspace.Module m : ws.modules()) {
@@ -394,14 +410,16 @@ public final class Main {
             p.put(
                     "message",
                     "the version of " + name + " changed from " + before.versions().get(name) + " to " + version
-                            + " since " + base + ", but not by applying the changesets there");
+                            + " since " + base + ", but not by applying the changesets there"
+            );
             p.put("file", ws.root().relativize(file).toString());
             p.put("line", Manifests.versionLine(read(file)));
             p.put(
                     "hint",
                     "set it back to " + before.versions().get(name)
                             + " and add a changeset with `jpm changeset add --module " + name
-                            + "`; `jpm changeset version` changes versions, in a pull request of its own");
+                            + "`; `jpm changeset version` changes versions, in a pull request of its own"
+            );
             out.put(name, p);
         });
         return out;
@@ -428,7 +446,8 @@ public final class Main {
             Path changelog = r.module().dir().resolve("CHANGELOG.md");
             write(
                     changelog,
-                    Plan.prepend(Files.exists(changelog) ? read(changelog) : null, r.module().name(), Plan.entry(r)));
+                    Plan.prepend(Files.exists(changelog) ? read(changelog) : null, r.module().name(), Plan.entry(r))
+            );
             step("Bumped", r.module().name() + " " + r.module().version() + " -> " + r.newVersion());
         }
         if (prerelease) {
@@ -458,17 +477,19 @@ public final class Main {
                 "Applied",
                 fresh.size() + (fresh.size() == 1 ? " changeset" : " changesets")
                         + (prerelease ? " as a prerelease (kept for the stable release)" : "")
-                        + "; review the changes and commit them, then run `jpm changeset publish`");
+                        + "; review the changes and commit them, then run `jpm changeset publish`"
+        );
         return 0;
     }
 
     /**
      * How {@code publish} releases.
      *
-     * @param tagOnly tag without running jpm publish: the tag is the release, as for jpm extensions
+     * @param tagOnly     tag without running jpm publish: the tag is the release, as for jpm extensions
      * @param publishArgs the options passed on to jpm publish
      */
-    record PublishOptions(boolean tagOnly, List<String> publishArgs) {}
+    record PublishOptions(boolean tagOnly, List<String> publishArgs) {
+    }
 
     static PublishOptions parsePublish(List<String> args, Settings settings) {
         List<String> rest = new ArrayList<>(args);
@@ -564,7 +585,8 @@ public final class Main {
                 }
                 if (exit != 0)
                     throw new ChangesetException(
-                            "jpm publish failed for " + m.name() + " (exit " + exit + "); nothing was tagged for it");
+                            "jpm publish failed for " + m.name() + " (exit " + exit + "); nothing was tagged for it"
+                    );
             }
             git.tag(tag, message);
             step("Tagged", tag);

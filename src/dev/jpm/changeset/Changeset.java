@@ -23,9 +23,9 @@ import java.util.stream.Stream;
  * Add a cache for parsed manifests.
  * }</pre>
  *
- * @param id its file name without {@code .md}
+ * @param id       its file name without {@code .md}
  * @param releases module name to bump; empty for an empty changeset
- * @param summary the Markdown summary
+ * @param summary  the Markdown summary
  */
 public record Changeset(String id, Map<String, Bump> releases, String summary) {
     public static final String DIR = ".changeset";
