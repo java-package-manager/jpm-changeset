@@ -402,14 +402,20 @@ class ChangesetTest {
         );
     }
 
-    private record FakeJpm(List<List<String>> calls, int help, Map<String, Integer> exits) implements Main.Jpm {
+    private record FakeJpm(
+            List<List<String>> calls,
+            List<Boolean> built,
+            int help,
+            Map<String, Integer> exits
+    ) implements Main.Jpm {
         FakeJpm(int help, Map<String, Integer> exits) {
-            this(new ArrayList<>(), help, exits);
+            this(new ArrayList<>(), new ArrayList<>(), help, exits);
         }
 
         @Override
-        public int run(List<String> args, boolean quiet) {
+        public int run(List<String> args, boolean quiet, boolean built) {
             calls.add(args);
+            this.built.add(built);
             if (args.equals(List.of("publish", "--help"))) {
                 assertTrue(quiet, "the probe's output is captured");
                 return help;
@@ -461,6 +467,7 @@ class ChangesetTest {
                 jpm.calls(),
                 "the rest still publish"
         );
+        assertEquals(List.of(false, false, true), jpm.built(), "only the first publish builds the workspace");
         assertFalse(git.tagExists("lib@2.0.0"));
         assertTrue(git.tagExists("plugin@1.1.0"));
     }

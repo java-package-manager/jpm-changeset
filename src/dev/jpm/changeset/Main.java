@@ -510,8 +510,9 @@ public final class Main {
          * Runs jpm with these arguments.
          *
          * @param quiet capture the output instead of showing it
+         * @param built an earlier call ran what the command requires, such as {@code jpm build}, so jpm need not
          */
-        int run(List<String> args, boolean quiet);
+        int run(List<String> args, boolean quiet, boolean built);
     }
 
     /**
@@ -524,14 +525,20 @@ public final class Main {
      */
     static final int NOTHING_TO_DO = 3;
 
+    /**
+     * Tells jpm (0.40.0 or newer; older ones ignore it) not to run what an extension's command requires.
+     */
+    private static final String SKIP_REQUIRES = "JPM_SKIP_REQUIRES";
+
     static int publish(Path root, List<String> args) {
         String exe = env("JPM_EXE", "jpm");
-        return publish(load(root), root, args, (jpmArgs, quiet) -> {
+        return publish(load(root), root, args, (jpmArgs, quiet, built) -> {
             List<String> cmd = new ArrayList<>(List.of(exe));
             cmd.addAll(jpmArgs);
             ProcessBuilder pb = new ProcessBuilder(cmd).directory(root.toFile());
             if (quiet) pb.redirectErrorStream(true);
             else pb.inheritIO();
+            if (built) pb.environment().put(SKIP_REQUIRES, "1");
             try {
                 Process p = pb.start();
                 if (quiet) {
@@ -551,7 +558,7 @@ public final class Main {
     /**
      * Releases every module whose version has no tag yet: {@code jpm publish --module <name>} (the extensions on the
      * {@code publish} alias decide what a module needs), then a tag. A module that nothing on the alias publishes
-     * (jpm exits {@value #NOTHING_TO_DO}) gets no tag. Only tags with {@code --tag-only}, or when nothing provides
+     * (jpm exits {@value #NOTHING_TO_DO}) gets no tag. Only the first call builds, since it builds the whole workspace. Only tags with {@code --tag-only}, or when nothing provides
      * {@code jpm publish}.
      */
     static int publish(Workspace ws, Path root, List<String> args, Jpm jpm) {
@@ -559,6 +566,7 @@ public final class Main {
         Git git = new Git(root);
         boolean tagOnly = o.tagOnly();
         boolean probed = false;
+        boolean built = false;
         int published = 0;
         int skipped = 0;
         for (Workspace.Module m : ws.modules()) {
@@ -567,7 +575,7 @@ public final class Main {
             String message = tagMessage(m);
             if (!tagOnly && !probed) {
                 probed = true;
-                if (jpm.run(List.of("publish", "--help"), true) == NOT_PROVIDED) {
+                if (jpm.run(List.of("publish", "--help"), true, false) == NOT_PROVIDED) {
                     info("nothing provides `jpm publish`; only tagging");
                     tagOnly = true;
                 }
@@ -577,7 +585,8 @@ public final class Main {
                 cmd.addAll(o.publishArgs());
                 cmd.addAll(List.of("--module", m.name()));
                 step("Publishing", m.name() + " " + m.version());
-                int exit = jpm.run(cmd, false);
+                int exit = jpm.run(cmd, false, built);
+                built = true;
                 if (exit == NOTHING_TO_DO) {
                     info("nothing on `jpm publish` publishes " + m.name() + "; not tagged");
                     skipped++;
