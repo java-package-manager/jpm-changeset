@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * What the pending changesets release: each module's new version and the lines of its changelog entry. A module that
@@ -201,9 +202,20 @@ public record Plan(Map<String, Release> releases) {
                 lines.add("Updated dependencies: " + String.join(", ", r.updated()));
             if (lines.isEmpty()) continue;
             sb.append("\n### ").append(b.heading()).append("\n\n");
-            for (String l : lines) sb.append("- ").append(l.strip().replace("\n", "\n  ")).append('\n');
+            for (String l : lines) sb.append("- ").append(indent(l.strip())).append('\n');
         }
         return sb.toString();
+    }
+
+    /**
+     * Indents all lines but the first, so that they belong to the list item. Blank lines stay empty, because formatters
+     * reject trailing spaces.
+     */
+    private static String indent(String text) {
+        return text.lines()
+                .map(line -> line.isBlank() ? "" : "  " + line)
+                .collect(Collectors.joining("\n"))
+                .strip();
     }
 
     /**
