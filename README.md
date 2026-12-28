@@ -46,7 +46,7 @@ Add a cache for parsed manifests.
 - the applied changesets are deleted.
 
 Review and commit that, then `jpm changeset publish` runs `jpm publish --module <name>` for every module whose
-version has no tag yet, and tags it when that succeeds: `1.3.0` in a project with one module, `core@1.3.0` in a
+version has no tag yet (only the first call builds, with jpm 0.40.0 or newer), and tags it when that succeeds: `1.3.0` in a project with one module, `core@1.3.0` in a
 workspace. When `jpm publish` fails, it stops, and that module gets no tag. The tag's message is the module's name
 and version, then its `CHANGELOG.md` entry, so release notes can be made from it (changeset-action does). Push
 the tags with `git push --follow-tags`.
