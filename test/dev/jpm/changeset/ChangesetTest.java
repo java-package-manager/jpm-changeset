@@ -200,6 +200,21 @@ class ChangesetTest {
     }
 
     @Test
+    void leavesBlankLinesOfAChangeEmpty(@TempDir Path root) throws Exception {
+        Plan plan = Plan.of(
+                workspace(root),
+                List.of(Changeset.parse(
+                        "a",
+                        "---\ncore: minor\n---\n\nAdd a cache\n\n- For files\n  \n- For\n  folders\n"
+                ))
+        );
+        assertEquals(
+                "## 1.3.0\n\n### Minor Changes\n\n- Add a cache\n\n  - For files\n\n  - For\n    folders\n",
+                Plan.entry(plan.releases().get("core"))
+        );
+    }
+
+    @Test
     void plansReleases(@TempDir Path root) throws Exception {
         Workspace ws = workspace(root);
         assertEquals(root.resolve("project.jsonc"), ws.module("api").versionFile(), "api inherits the root's version");
