@@ -1,1 +1,0 @@
-- [x] fail when the version changed from main outside the changeset PR
